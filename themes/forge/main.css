@@ -1,0 +1,348 @@
+/*
+ * Forge
+ * The layout of the CurseForge app: a narrow icon sidebar, a compact game
+ * header with the search, flat black content and square tiles. Colors come
+ * from the app tokens, so every component follows.
+ * No external resources: the theme loader rejects them.
+ */
+
+:root {
+  --mw-bg: #0d0d0d;
+  --mw-header: #0d0d0d;
+  --mw-sidebar: #202020;
+  --mw-content-from: #0d0d0d;
+  --mw-content-to: #0d0d0d;
+  --mw-surface: #202020;
+  --mw-surface-hover: #303030;
+  --mw-surface-active: #3e3e3e;
+  --mw-line: #2e2e2e;
+  --mw-popover: #202020;
+  --mw-dialog: #1a1a1a;
+  --mw-text: #ededed;
+  --mw-text-muted: #999999;
+  --mw-accent: #eb622b;
+  --mw-accent-soft: #f16436;
+  --mw-accent-fg: #ffffff;
+  --mw-play-from: #f16436;
+  --mw-play-to: #eb622b;
+  --mw-radius: 0.25rem;
+  --mw-sidebar-width: 56px;
+
+  /* Height of the game header, used to place the search in it. */
+  --forge-hero: 80px;
+}
+
+/* ---- Sidebar ---- */
+
+.thm-panel {
+  background: var(--mw-sidebar);
+  padding: 0;
+  overflow-x: hidden;
+}
+
+.thm-panel-btn {
+  justify-content: center;
+  height: 52px;
+  padding: 0;
+  border-radius: 0;
+  border-left: 3px solid transparent;
+  border-right: 3px solid transparent;
+  color: #999999;
+}
+
+.thm-panel-btn:hover {
+  background: #303030;
+  color: #ffffff;
+}
+
+.thm-panel-btn > svg {
+  width: 24px;
+  height: 24px;
+}
+
+.thm-panel-btn img {
+  width: 28px;
+  height: 28px;
+}
+
+/* Icons only: the labels, the built-in marker and the counts go. */
+.thm-panel-btn > span,
+.thm-panel-btn-favorite {
+  display: none;
+}
+
+/* Downloads and queue still show that something is going on. */
+.thm-panel-btn > span.ml-auto {
+  display: block;
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  background: var(--mw-accent);
+  color: #ffffff;
+}
+
+.thm-panel-btn-active {
+  background: #3e3e3e;
+  border-left-color: var(--mw-accent);
+  color: #ffffff;
+}
+
+/* ---- Content ---- */
+
+.thm-content {
+  background: #0d0d0d;
+  border: 0;
+  border-radius: 0;
+}
+
+.thm-game-backdrop {
+  display: none;
+}
+
+/* ---- Games ---- */
+
+.thm-game-preview {
+  border-radius: 0;
+  opacity: 0.75;
+  transition: opacity 0.2s;
+}
+
+.thm-game-preview:hover {
+  opacity: 1;
+}
+
+.thm-game-preview img {
+  border-radius: 0;
+}
+
+/* ---- Game header: logo, search, instance, Play and menu in one row ---- */
+
+.thm-game-hero {
+  display: flex;
+  align-items: center;
+  height: var(--forge-hero);
+  padding: 0 20px 0 24px;
+  background: #0d0d0d;
+}
+
+.thm-game-hero-art {
+  flex: none;
+  width: 96px;
+  height: 56px;
+  min-height: 0;
+  background: none;
+  overflow: visible;
+}
+
+.thm-game-hero-banner,
+.thm-game-hero-shade,
+.thm-game-stat {
+  display: none;
+}
+
+.thm-game-hero-logo {
+  inset: 0;
+}
+
+.thm-game-hero-logo > * {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none;
+  transform: none !important;
+  translate: none !important;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.thm-game-hero-logo img {
+  object-position: left center;
+  filter: none;
+}
+
+.thm-game-hero-logo > h1 {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+.thm-game-hero-unofficial {
+  top: auto;
+  right: auto;
+  bottom: -10px;
+  left: 0;
+  transform: scale(0.65);
+  transform-origin: left bottom;
+}
+
+.thm-game-topnav {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.thm-game-actions {
+  min-width: 0;
+  gap: 8px;
+}
+
+.thm-game-instance {
+  max-width: 200px;
+  height: 36px;
+  border-color: transparent;
+  background: #202020;
+}
+
+/* Play is a triangle at the right, next to the menu. */
+.thm-game-play-group {
+  order: 1;
+}
+
+.thm-game-play,
+.thm-game-play-more {
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--mw-radius);
+  background: none;
+  box-shadow: none;
+  color: #ededed;
+}
+
+.thm-game-play {
+  order: 1;
+}
+
+.thm-game-play-group > .thm-game-play {
+  order: 0;
+}
+
+.thm-game-play > span {
+  display: none;
+}
+
+.thm-game-play > svg {
+  width: 22px;
+  height: 22px;
+}
+
+.thm-game-play:hover,
+.thm-game-play-more:hover {
+  background: #303030;
+  color: var(--mw-accent);
+}
+
+.thm-game-play-more {
+  width: 24px;
+  padding: 0;
+}
+
+.thm-game-buttons > button {
+  background: none;
+}
+
+/* ---- Tabs ---- */
+
+.thm-game-tabs {
+  border-bottom: 1px solid #3e3e3e;
+}
+
+.thm-game-tab {
+  color: #999999;
+}
+
+.thm-game-tab:hover,
+.thm-game-tab[aria-selected="true"] {
+  color: #ffffff;
+}
+
+.thm-game-tab::after {
+  border-radius: 0;
+}
+
+/* ---- Mods ---- */
+
+/* The search moves up into the header, between the logo and the buttons. */
+.thm-mods-search {
+  position: absolute;
+  top: calc((var(--forge-hero) - 40px) / 2);
+  left: 144px;
+  right: 524px;
+  width: auto;
+  margin: 0;
+}
+
+.thm-mods-search input {
+  height: 40px;
+  border-color: transparent;
+  border-radius: var(--mw-radius);
+  background: #202020;
+}
+
+.thm-mods-toolbar {
+  margin-bottom: 16px;
+}
+
+.mw-mod-row,
+.mw-mod-card,
+.mw-mod-card img {
+  border-radius: 0;
+}
+
+.thm-mod-tiles .mw-mod-card {
+  gap: 0;
+  padding: 0;
+  background-color: #202020;
+}
+
+.thm-mod-tiles .mw-mod-card:hover {
+  background-color: #303030;
+}
+
+.thm-mod-tiles .mw-mod-card[aria-selected="true"] {
+  outline: 2px solid var(--mw-accent);
+  outline-offset: -2px;
+}
+
+.thm-mod-tiles .mw-mod-card .aspect-square {
+  border-radius: 0;
+}
+
+.thm-mod-caption {
+  padding: 8px 10px 10px;
+}
+
+.thm-mod-author {
+  display: block;
+}
+
+/* ---- Panels and menus ---- */
+
+.mw-panel {
+  border-color: transparent;
+  border-radius: var(--mw-radius);
+  background: #1a1a1a;
+  box-shadow: none;
+}
+
+.mw-menu {
+  border-color: #3e3e3e;
+  border-radius: var(--mw-radius);
+  background: #202020;
+}
+
+.mw-menu-item {
+  border-radius: 2px;
+}
+
+/* ---- Scrollbars ---- */
+
+* {
+  scrollbar-color: #3e3e3e transparent;
+}

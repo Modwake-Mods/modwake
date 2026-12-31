@@ -1,0 +1,100 @@
+/*
+ * Dark
+ * Charcoal surfaces, ember-orange accent. Built on the app tokens, so every
+ * component follows. Only a few structural overrides at the bottom.
+ * No external resources: the theme loader rejects them.
+ */
+
+:root {
+  --mw-bg: #0f0f10;
+  --mw-header: #161617;
+  --mw-sidebar: #1a1a1b;
+  --mw-content-from: #1d1d1f;
+  --mw-content-to: #141415;
+  --mw-surface: #28282a;
+  --mw-surface-hover: #323235;
+  --mw-surface-active: #403f43;
+  --mw-line: #2d2d30;
+  --mw-text: #ececee;
+  --mw-text-muted: #8f8f96;
+  --mw-accent: #f16436;
+  --mw-accent-soft: #ff8a5c;
+  --mw-accent-fg: #ffffff;
+  --mw-play-from: #ff7d4a;
+  --mw-play-to: #f0542a;
+  --mw-danger: #ef4444;
+  --mw-warning: #f5a623;
+  --mw-success: #4ade80;
+  --mw-radius: 0.5rem;
+  --mw-sidebar-width: 220px;
+}
+
+body {
+  background: var(--mw-bg);
+}
+
+/* Sidebar: flat panel, orange marker on the active entry. */
+.thm-panel {
+  background: var(--mw-sidebar);
+  border-right: 1px solid var(--mw-line);
+}
+
+.thm-panel-btn {
+  border-radius: 8px;
+}
+
+.thm-panel-btn-active {
+  background: linear-gradient(90deg, rgb(241 100 54 / 0.18), transparent) !important;
+  color: #ffffff;
+}
+
+/* Content card. */
+.thm-content {
+  border-color: var(--mw-line);
+}
+
+/* Hero: calmer backdrop, solid action bar. */
+.thm-game-hero-banner {
+  filter: saturate(0.9) brightness(0.9);
+}
+
+.thm-game-topnav {
+  background: rgb(15 15 16 / 0.72);
+  border-bottom: 1px solid var(--mw-line);
+}
+
+/* Tabs. */
+.thm-game-tabs {
+  border-bottom: 1px solid var(--mw-line);
+}
+
+.thm-game-tab[aria-selected="true"] {
+  color: #ffffff;
+  border-color: var(--mw-accent);
+}
+
+/* Mods: soft cards, orange selection. */
+.mw-mod-row,
+.mw-mod-card {
+  border-radius: 10px;
+}
+
+.mw-mod-card:hover {
+  border-color: rgb(241 100 54 / 0.45);
+}
+
+/* Menus. */
+.mw-menu {
+  background: rgb(26 26 27 / 0.97);
+  border-color: var(--mw-line);
+  border-radius: 12px;
+}
+
+.mw-menu-item {
+  border-radius: 8px;
+}
+
+/* Scrollbars. */
+* {
+  scrollbar-color: #3a3a3e transparent;
+}

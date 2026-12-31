@@ -1,0 +1,344 @@
+/*
+ * Epic
+ * Inspired by the Epic Games Store: one flat near-black, grey buttons with
+ * no frame, bright blue ones with dark text, pill searches and large rounded
+ * covers. No gradients, glows or blur.
+ * No external resources: the theme loader rejects them.
+ */
+
+:root {
+  --mw-bg: #101014;
+  --mw-header: #101014;
+  --mw-sidebar: #101014;
+  --mw-content-from: #101014;
+  --mw-content-to: #101014;
+  --mw-surface: #202024;
+  --mw-surface-hover: #2b2b30;
+  --mw-surface-active: #404044;
+  --mw-line: #2a2a2e;
+  --mw-popover: #202024;
+  --mw-dialog: #18181c;
+  --mw-text: #ffffff;
+  --mw-text-muted: #ababae;
+  --mw-accent: #26bbff;
+  --mw-accent-soft: #26bbff;
+  --mw-accent-fg: #101014;
+  --mw-play-from: #26bbff;
+  --mw-play-to: #26bbff;
+  --mw-radius: 0.5rem;
+  --mw-sidebar-width: 232px;
+
+  --epic-button: #343437;
+  --epic-button-hover: #47474b;
+  --epic-blue-hover: #61cdff;
+}
+
+/* ---- Sidebar ---- */
+
+.thm-panel {
+  background: var(--mw-sidebar);
+}
+
+.thm-panel-btn {
+  margin-bottom: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #ababae;
+  font-size: 14px;
+}
+
+.thm-panel-btn:hover {
+  background: #202024;
+  color: #ffffff;
+}
+
+.thm-panel-btn-active,
+.thm-panel-btn-active:hover {
+  background: var(--epic-button);
+  color: #ffffff;
+}
+
+.thm-panel-mark {
+  display: none;
+}
+
+.thm-panel-btn img {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.thm-panel-btn-favorite {
+  letter-spacing: 0;
+  font-size: 12px;
+  text-transform: none;
+}
+
+/* ---- Content ---- */
+
+.thm-content {
+  border: 0;
+  border-radius: 0;
+  background: var(--mw-content-from);
+}
+
+.mw-section-title {
+  font-weight: 800;
+}
+
+/* ---- Buttons ---- */
+
+.mw-btn-primary {
+  background: var(--mw-accent);
+  box-shadow: none;
+  color: #101014;
+}
+
+.mw-btn-primary:hover {
+  background: var(--epic-blue-hover);
+  filter: none;
+}
+
+.mw-btn-secondary {
+  border-color: transparent;
+  background: var(--epic-button);
+  font-weight: 600;
+}
+
+.mw-btn-secondary:hover {
+  border-color: transparent;
+  background: var(--epic-button-hover);
+}
+
+.mw-tool-btn {
+  border-color: transparent;
+  background: #202024;
+  color: #ffffff;
+}
+
+.mw-tool-btn:hover,
+.mw-tool-btn[data-state="open"] {
+  background: var(--epic-button);
+}
+
+.mw-segment {
+  gap: 4px;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+
+.mw-segment > button {
+  border-radius: 999px;
+}
+
+.mw-segment > button[aria-pressed="true"] {
+  background: var(--epic-button);
+}
+
+/* ---- Fields ---- */
+
+.mw-field,
+.mw-field:hover {
+  border-color: transparent;
+  background: #202024;
+}
+
+.mw-field:hover {
+  background: #2b2b30;
+}
+
+.mw-field:focus,
+.mw-field[data-state="open"] {
+  border-color: transparent;
+  background: #2b2b30;
+  box-shadow: none;
+}
+
+.mw-search .mw-field {
+  height: 40px;
+  padding-left: 40px;
+  border-radius: 999px;
+}
+
+.mw-search > svg {
+  left: 14px;
+}
+
+.mw-checkbox {
+  border-color: #6f6f73;
+  border-radius: 4px;
+  background: #202024;
+  box-shadow: none;
+}
+
+.mw-checkbox.mw-checked {
+  border-color: var(--mw-accent);
+  background: var(--mw-accent);
+  color: #101014;
+}
+
+.mw-switch {
+  border-color: transparent;
+}
+
+.mw-switch[aria-checked="false"] {
+  background: #47474b;
+}
+
+.mw-switch[aria-checked="true"] {
+  background: var(--mw-accent);
+}
+
+.mw-switch[aria-checked="true"] > span {
+  background: #101014;
+  box-shadow: none;
+}
+
+/* ---- Games ---- */
+
+.thm-game-grid,
+.thm-game-cover,
+.thm-game-preview,
+.thm-game-preview img {
+  border-radius: 14px;
+}
+
+.thm-game-grid:hover {
+  box-shadow: none;
+  transform: none;
+}
+
+.thm-game-cover {
+  box-shadow: none;
+}
+
+.mw-badge {
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: var(--epic-button);
+  color: #ffffff;
+  backdrop-filter: none;
+}
+
+.thm-game-backdrop,
+.thm-game-hero-shade {
+  display: none;
+}
+
+/* The banner is a picture on the page, as on a store page. */
+.thm-game-hero-art {
+  margin: 20px 24px 0;
+  border-radius: 14px;
+}
+
+.thm-game-topnav {
+  border: 0;
+  background: none;
+}
+
+.thm-game-play,
+.thm-game-play-more {
+  background: var(--mw-accent);
+  box-shadow: none;
+  color: #101014;
+  transition: none;
+}
+
+.thm-game-play {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.thm-game-play:hover:not(:disabled),
+.thm-game-play-more:hover:not(:disabled) {
+  background: var(--epic-blue-hover);
+  color: #101014;
+  filter: none;
+}
+
+.thm-game-buttons > button {
+  background: var(--epic-button);
+  color: #ffffff;
+}
+
+.thm-game-buttons > button:hover {
+  background: var(--epic-button-hover);
+}
+
+/* ---- Tabs ---- */
+
+.thm-game-tabs {
+  border-bottom: 0;
+}
+
+.thm-game-tab {
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.thm-game-tab[aria-selected="true"]::after {
+  border-radius: 0;
+  background: var(--mw-accent);
+}
+
+/* ---- Mods ---- */
+
+.mw-mod-row {
+  border-radius: 10px;
+}
+
+.mw-mod-card,
+.thm-mod-tiles .mw-mod-card .aspect-square {
+  border-radius: 14px;
+}
+
+/* ---- Panels and menus ---- */
+
+.mw-panel {
+  border-color: #2a2a2e;
+  border-radius: 16px;
+  background: #202024;
+  box-shadow: none;
+}
+
+/* Fields need a step up from the grey of the panels. */
+.mw-panel .mw-field,
+.mw-panel .mw-tool-btn {
+  background: var(--epic-button);
+}
+
+.mw-panel .mw-field:hover,
+.mw-panel .mw-field:focus,
+.mw-panel .mw-field[data-state="open"] {
+  background: var(--epic-button-hover);
+}
+
+.mw-dialog {
+  border-color: #2a2a2e;
+  border-radius: 16px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+}
+
+.mw-dialog-overlay {
+  backdrop-filter: none;
+}
+
+.mw-menu {
+  border-color: transparent;
+  border-radius: 12px;
+  background: var(--mw-popover);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  backdrop-filter: none;
+}
+
+.mw-menu-item {
+  border-radius: 8px;
+}
+
+/* ---- Scrollbars ---- */
+
+* {
+  scrollbar-color: #47474b transparent;
+}

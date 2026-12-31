@@ -1,0 +1,14 @@
+node_modules
+dist
+target
+*.local
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+src-tauri/gen
+*.tsbuildinfo
+*.stackdump
+
+# Local release script (not shared)
+/release.py

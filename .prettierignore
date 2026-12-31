@@ -1,0 +1,6 @@
+dist
+src/bindings
+src-tauri
+crates
+target
+package-lock.json

@@ -1,0 +1,309 @@
+/*
+ * Vertex
+ * Inspired by Vortex: a rail of square icons on black, flat grey panels split
+ * by thin lines, white main buttons and orange under the open tab. No
+ * gradients, glows or blur.
+ * No external resources: the theme loader rejects them.
+ */
+
+:root {
+  --mw-bg: #0e0e10;
+  --mw-header: #0e0e10;
+  --mw-sidebar: #0e0e10;
+  --mw-content-from: #1d1d21;
+  --mw-content-to: #1d1d21;
+  --mw-surface: #29292e;
+  --mw-surface-hover: #323238;
+  --mw-surface-active: #3f3f46;
+  --mw-line: #323238;
+  --mw-popover: #1d1d21;
+  --mw-dialog: #1d1d21;
+  --mw-text: #f4f4f5;
+  --mw-text-muted: #a1a1aa;
+  --mw-accent: #7c3aed;
+  --mw-accent-soft: #a78bfa;
+  --mw-accent-fg: #ffffff;
+  --mw-play-from: #7c3aed;
+  --mw-play-to: #7c3aed;
+  --mw-radius: 0.25rem;
+  --mw-sidebar-width: 74px;
+
+  --vertex-orange: #d98f40;
+  --vertex-white: #f4f4f5;
+}
+
+/* ---- Rail ---- */
+
+.thm-panel {
+  overflow-x: hidden;
+  padding: 8px 0;
+  background: var(--mw-sidebar);
+}
+
+.thm-panel-btn {
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 12px;
+  padding: 0;
+  border-radius: 8px;
+  color: #d4d4d8;
+}
+
+.thm-panel-btn:hover {
+  background: #1d1d21;
+  color: #ffffff;
+}
+
+.thm-panel-btn > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.thm-panel-btn img {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+/* Icons only: the labels, the built-in marker and the counts go. */
+.thm-panel-btn > span,
+.thm-panel-btn-favorite {
+  display: none;
+}
+
+/* Downloads and queue still show that something is going on. */
+.thm-panel-btn > span.ml-auto {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: block;
+  background: var(--mw-accent);
+  color: #ffffff;
+}
+
+.thm-panel-btn-active,
+.thm-panel-btn-active:hover {
+  background: #29292e;
+  color: #ffffff;
+}
+
+/* The game in view: a white frame, apart from its picture. */
+.thm-panel-btn-active:has(img) {
+  background: none;
+  box-shadow:
+    0 0 0 2px var(--mw-sidebar),
+    0 0 0 4px #ffffff;
+}
+
+/* ---- Content ---- */
+
+.thm-content {
+  border: 0;
+  border-radius: 8px 0 0 0;
+  background: var(--mw-content-from);
+}
+
+/* ---- Buttons and fields ---- */
+
+.mw-btn-primary {
+  background: var(--vertex-white);
+  box-shadow: none;
+  color: #18181b;
+}
+
+.mw-btn-primary:hover {
+  background: #d4d4d8;
+  filter: none;
+}
+
+.mw-btn-secondary {
+  border-color: transparent;
+  background: #323238;
+}
+
+.mw-btn-secondary:hover {
+  border-color: transparent;
+  background: #3f3f46;
+}
+
+.mw-tool-btn {
+  border-color: transparent;
+  background: none;
+  color: #d4d4d8;
+}
+
+.mw-tool-btn:hover,
+.mw-tool-btn[data-state="open"] {
+  background: #323238;
+}
+
+.mw-field {
+  border-color: #3f3f46;
+  background: #111113;
+  box-shadow: none;
+}
+
+.mw-field:hover {
+  border-color: #52525b;
+}
+
+.mw-field:focus,
+.mw-field[data-state="open"] {
+  border-color: #a1a1aa;
+  background: #111113;
+  box-shadow: none;
+}
+
+.mw-checkbox {
+  border-color: #71717a;
+  border-radius: 3px;
+  background: #111113;
+  box-shadow: none;
+}
+
+.mw-checkbox.mw-checked {
+  border-color: var(--mw-accent);
+  background: var(--mw-accent);
+}
+
+.mw-switch {
+  border-color: transparent;
+}
+
+.mw-segment {
+  border: 0;
+  background: none;
+}
+
+.mw-segment > button {
+  border-radius: 4px;
+}
+
+.mw-segment > button[aria-pressed="true"] {
+  background: #323238;
+}
+
+/* ---- Games ---- */
+
+.thm-game-grid,
+.thm-game-cover,
+.thm-game-preview,
+.thm-game-preview img {
+  border-radius: 6px;
+}
+
+.thm-game-grid:hover {
+  box-shadow: none;
+  transform: none;
+}
+
+.thm-game-cover {
+  box-shadow: none;
+}
+
+/* Vortex writes the name on every cover. */
+.thm-game-caption {
+  padding-bottom: 14px;
+  opacity: 1;
+}
+
+.mw-badge {
+  border-radius: 999px;
+  padding: 3px 8px;
+  background: #111113;
+  backdrop-filter: none;
+}
+
+.thm-game-topnav {
+  border-color: var(--mw-line);
+  background: var(--mw-content-from);
+}
+
+.thm-game-play,
+.thm-game-play-more {
+  background: var(--vertex-white);
+  box-shadow: none;
+  color: #18181b;
+  transition: none;
+}
+
+.thm-game-play {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.thm-game-play:hover:not(:disabled),
+.thm-game-play-more:hover:not(:disabled) {
+  background: #d4d4d8;
+  color: #18181b;
+  filter: none;
+}
+
+.thm-game-buttons > button {
+  background: #323238;
+  color: #f4f4f5;
+}
+
+.thm-game-buttons > button:hover {
+  background: #3f3f46;
+}
+
+/* ---- Tabs ---- */
+
+.thm-game-tabs {
+  border-bottom: 1px solid var(--mw-line);
+}
+
+.thm-game-tab[aria-selected="true"]::after {
+  border-radius: 0;
+  background: var(--vertex-orange);
+}
+
+/* ---- Mods, panels and menus ---- */
+
+.mw-mod-row,
+.mw-mod-card {
+  border-radius: 4px;
+}
+
+.mw-mod-card:hover {
+  border-color: #52525b;
+}
+
+.mw-panel {
+  border-color: var(--mw-line);
+  border-radius: 6px;
+  background: #242428;
+  box-shadow: none;
+}
+
+.mw-dialog {
+  border-color: #3f3f46;
+  border-radius: 8px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+}
+
+.mw-dialog-overlay {
+  backdrop-filter: none;
+}
+
+.mw-menu {
+  border-color: #3f3f46;
+  border-radius: 6px;
+  background: var(--mw-popover);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  backdrop-filter: none;
+}
+
+.mw-menu-item {
+  border-radius: 4px;
+}
+
+/* ---- Scrollbars ---- */
+
+* {
+  scrollbar-color: #3f3f46 transparent;
+}

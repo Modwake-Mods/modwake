@@ -1,0 +1,18 @@
+[package]
+name = "modwake-loadorder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+flate2 = "1.1.11"
+lz4_flex = { version = "1.0.1", default-features = false, features = ["std"] }
+modwake-install = { version = "0.1.0", path = "../modwake-install" }
+ruzstd = "0.8"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"

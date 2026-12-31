@@ -1,0 +1,28 @@
+:root {
+  /* Surfaces, from the window frame inwards. */
+  --mw-bg: #08090d;
+  --mw-header: #0b0d12;
+  --mw-sidebar: #0b0d12;
+  --mw-content-from: #12151c;
+  --mw-content-to: #0e1016;
+  --mw-surface: #1a1e27;
+  --mw-surface-hover: #222733;
+  --mw-surface-active: #2c3240;
+  --mw-line: rgb(255 255 255 / 0.07);
+  --mw-popover: #161a22;
+  --mw-dialog: #11141b;
+  --mw-text: #eceef3;
+  --mw-text-muted: #8a91a0;
+  /* Brand: an electric blue that leans violet. */
+  --mw-accent: #5b7cfa;
+  --mw-accent-soft: #93a8ff;
+  --mw-accent-fg: #ffffff;
+  --mw-play-from: #4d8dff;
+  --mw-play-to: #7b5cff;
+  --mw-danger: #f2555a;
+  --mw-warning: #f7b23b;
+  --mw-success: #3ecf8e;
+  --mw-radius: 0.625rem;
+  --mw-sidebar-width: 240px;
+  --mw-header-height: 40px;
+}

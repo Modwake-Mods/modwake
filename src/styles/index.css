@@ -1,0 +1,220 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "./tokens.css";
+
+@theme inline {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --color-bg: var(--mw-bg);
+  --color-header: var(--mw-header);
+  --color-sidebar: var(--mw-sidebar);
+  --color-surface: var(--mw-surface);
+  --color-surface-hover: var(--mw-surface-hover);
+  --color-surface-active: var(--mw-surface-active);
+  --color-line: var(--mw-line);
+  --color-fg: var(--mw-text);
+  --color-muted: var(--mw-text-muted);
+  --color-accent: var(--mw-accent);
+  --color-accent-soft: var(--mw-accent-soft);
+  --color-accent-fg: var(--mw-accent-fg);
+  --color-danger: var(--mw-danger);
+  --color-warning: var(--mw-warning);
+  --color-success: var(--mw-success);
+  --radius-ui: var(--mw-radius);
+  --animate-fade-in: fade-in 0.15s ease-out;
+  --animate-rise: rise 0.2s ease-out;
+}
+
+@keyframes mw-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--mw-bg);
+  color: var(--mw-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  user-select: none;
+  overflow: hidden;
+}
+
+img {
+  -webkit-user-drag: none;
+}
+
+button:not(:disabled),
+a {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--mw-accent-soft);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--mw-surface-active) transparent;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--mw-accent) 45%, transparent);
+}
+
+.mw-content {
+  background:
+    radial-gradient(1200px 420px at 15% -10%, color-mix(in srgb, var(--mw-accent) 9%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--mw-content-from) 0%, var(--mw-content-to) 100%);
+}
+
+/* A raised panel: cards, sections, popovers. */
+.mw-panel {
+  border: 1px solid var(--mw-line);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.015));
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px -12px rgb(0 0 0 / 0.6);
+}
+
+/* Number fields keep the look of text fields: no spin buttons. */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* Search fields: the custom clear button replaces the native one. */
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.mw-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  font-size: 1.375rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--mw-text);
+}
+
+
+
+/* Off-screen mod cards skip layout and paint until they scroll into view. */
+.mw-mod-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 132px;
+}
+
+/* Markdown from online catalogs. */
+.mw-markdown h1,
+.mw-markdown h2,
+.mw-markdown h3,
+.mw-markdown h4 {
+  margin: 1.2em 0 0.5em;
+  font-weight: 600;
+  color: var(--mw-text);
+}
+.mw-markdown h1 { font-size: 1.4em; }
+.mw-markdown h2 { font-size: 1.2em; }
+.mw-markdown h3 { font-size: 1.05em; }
+.mw-markdown p,
+.mw-markdown ul,
+.mw-markdown ol,
+.mw-markdown pre,
+.mw-markdown blockquote,
+.mw-markdown table { margin: 0.7em 0; }
+.mw-markdown ul { list-style: disc; padding-left: 1.4em; }
+.mw-markdown ol { list-style: decimal; padding-left: 1.4em; }
+.mw-markdown code {
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.3);
+  padding: 0.1em 0.35em;
+  font-size: 0.9em;
+}
+.mw-markdown pre { overflow-x: auto; border-radius: 6px; background: rgb(0 0 0 / 0.3); padding: 0.8em; }
+.mw-markdown pre code { background: none; padding: 0; }
+.mw-markdown blockquote { border-left: 3px solid var(--mw-line); padding-left: 0.9em; color: var(--mw-text-muted); }
+.mw-markdown hr { margin: 1.2em 0; border-color: var(--mw-line); }
+.mw-markdown table { border-collapse: collapse; }
+.mw-markdown th,
+.mw-markdown td { border: 1px solid var(--mw-line); padding: 0.3em 0.6em; }
+.mw-markdown [align="center"] { text-align: center; }
+
+/* Mods of a group fade in when it opens and out when it closes. */
+@keyframes mw-fade-in {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes mw-fade-out {
+  to { opacity: 0; transform: translateY(-4px); }
+}
+.mw-enter { animation: mw-fade-in 160ms ease-out both; }
+.mw-leave { animation: mw-fade-out 150ms ease-in both; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mw-enter, .mw-leave { animation: none; }
+}
+
+/*
+ * Where a dragged mod or group lands: a straight line in the gap next to
+ * the row or card under the pointer. It is drawn over the page, so nothing
+ * moves. Cards clip their paint while `content-visibility` is on, so the
+ * target turns it off.
+ */
+[data-drop="before"],
+[data-drop="after"] {
+  position: relative;
+  content-visibility: visible;
+}
+[data-drop="before"]::after,
+[data-drop="after"]::after {
+  content: "";
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  background: var(--mw-accent);
+}
+/* Lists, and group headers in any view: across, above or below. */
+.mw-dnd-list [data-drop]::after,
+.mw-separator-item[data-drop]::after {
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+.mw-dnd-list [data-drop="before"]::after,
+.mw-separator-item[data-drop="before"]::after { top: -3px; }
+.mw-dnd-list [data-drop="after"]::after,
+.mw-separator-item[data-drop="after"]::after { bottom: -3px; }
+/* Cards: upright, in the middle of the 12px gap. */
+.mw-dnd-grid .mw-mod-card[data-drop]::after {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+.mw-dnd-grid .mw-mod-card[data-drop="before"]::after { left: -7px; }
+.mw-dnd-grid .mw-mod-card[data-drop="after"]::after { right: -7px; }
