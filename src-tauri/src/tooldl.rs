@@ -231,7 +231,7 @@ fn fetch_and_install(
     let unpacked = dir.join("unpacked");
     // `bin` or `mods` alone at the top of the archive is the game's folder.
     let keep = known_folders(&plugin.manifest.mod_types);
-    if is_archive(&file) || download.extract.is_some() {
+    if is_packed(&file, download.extract.is_some() || download.root.is_some()) {
         install_archive_keeping(&file, &unpacked, &keep)?;
     } else {
         fs::create_dir_all(&unpacked)?;
@@ -260,6 +260,12 @@ fn fetch_and_install(
     }
     state.emit("tools-changed", game.clone());
     Ok(())
+}
+
+/// Whether a download has to be unpacked. Some addresses end without a file
+/// name, so a plugin that names a part inside the file settles it.
+fn is_packed(file: &Path, names_a_part: bool) -> bool {
+    names_a_part || is_archive(file)
 }
 
 fn missing_part(path: &str) -> CommandError {
@@ -361,6 +367,14 @@ mod tests {
         );
         assert_eq!(resolve(dir.path(), "a/../a"), None);
         assert_eq!(resolve(dir.path(), "missing"), None);
+    }
+
+    #[test]
+    fn a_download_without_a_file_name_is_unpacked() {
+        // Thunderstore links end in a slash, so the file is called "download".
+        assert!(is_packed(Path::new("download"), true));
+        assert!(is_packed(Path::new("tool.zip"), false));
+        assert!(!is_packed(Path::new("tool.exe"), false));
     }
 
     /// Unpacks a real SMAPI installer zip given in `MW_SMAPI_ZIP`.
