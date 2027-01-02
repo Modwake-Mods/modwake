@@ -2,7 +2,7 @@
 //! `modrinth://` and `curseforge://`. Each kind is registered with the
 //! system only while the user keeps it on in Settings › Integrations.
 
-use std::sync::Arc;
+use std::{sync::Arc, thread, time::Duration};
 
 use crate::{
     error::{CommandError, CommandResult},
@@ -66,6 +66,41 @@ pub fn handle(state: &Arc<AppState>, url: &str) {
         ));
         crate::curseforge::handle(state, url);
     }
+}
+
+/// How often Modwake checks that its links still open with it.
+const CHECK_EVERY: Duration = Duration::from_secs(10);
+
+/// Takes back the links another program registered for itself: mod launchers
+/// do it every time they start. Only the kinds the user has on.
+pub fn keep_registered(state: &Arc<AppState>) {
+    let state = Arc::clone(state);
+    thread::spawn(move || loop {
+        thread::sleep(CHECK_EVERY);
+        let wanted = {
+            let settings = state.settings();
+            [
+                ("nxm", settings.handle_nxm),
+                ("modrinth", settings.handle_modrinth),
+                ("curseforge", settings.handle_curseforge),
+            ]
+        };
+        for (scheme, on) in wanted {
+            if on && !is_registered(&state, scheme) && register(&state, scheme, true).is_ok() {
+                state.log(&format!("{scheme}:// links open with Modwake again"));
+            }
+        }
+    });
+}
+
+/// Whether the system opens these links with this Modwake. When it cannot
+/// tell, the link counts as registered so nothing is written over and over.
+fn is_registered(state: &AppState, scheme: &str) -> bool {
+    use tauri_plugin_deep_link::DeepLinkExt;
+    state
+        .app
+        .get()
+        .is_none_or(|app| app.deep_link().is_registered(scheme).unwrap_or(true))
 }
 
 /// Makes the system open `scheme://` links with Modwake, or stops it.

@@ -2361,7 +2361,7 @@ dependencies = [
 
 [[package]]
 name = "modwake"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dirs 7.0.0",
  "libloot",
@@ -2374,6 +2374,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "sysinfo",
  "tauri",
@@ -2392,7 +2393,7 @@ dependencies = [
 
 [[package]]
 name = "modwake-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2402,7 +2403,7 @@ dependencies = [
 
 [[package]]
 name = "modwake-detect"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "regex",
  "tempfile",
@@ -2411,7 +2412,7 @@ dependencies = [
 
 [[package]]
 name = "modwake-install"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "modwake-core",
  "regex",
@@ -2425,7 +2426,7 @@ dependencies = [
 
 [[package]]
 name = "modwake-loadorder"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "flate2",
  "lz4_flex",
@@ -2436,7 +2437,7 @@ dependencies = [
 
 [[package]]
 name = "modwake-plugin"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "modwake-core",
  "regex",
@@ -2452,7 +2453,7 @@ dependencies = [
 
 [[package]]
 name = "modwake-storage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dirs 7.0.0",
  "modwake-core",
@@ -3733,6 +3734,17 @@ dependencies = [
  "ppmd-rust",
  "sha2",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if 1.0.5",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]

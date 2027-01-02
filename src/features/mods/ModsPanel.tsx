@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
+  ChevronUp,
   CloudDownload,
   Columns3,
   FileArchive,
@@ -56,7 +57,6 @@ import {
   SearchInput,
   Spinner,
   Tooltip,
-  useConfirm,
   useContextMenu,
   type ContextMenuEntry,
   toolButtonClass,
@@ -106,6 +106,8 @@ import { MissingLoaderBanner } from "./MissingLoaderBanner";
 import { errorMessage } from "./notify";
 import { TileSizeButton } from "./TileSizeButton";
 import { GroupMotion, LOOSE_KEY, type GroupMotionState } from "./useModDnd";
+import { separatorName } from "./SeparatorHeader";
+import { useConfirmRemove } from "./useConfirmRemove";
 import type { ModInstaller } from "./useModInstaller";
 import { t } from "@/lib/i18n";
 
@@ -168,7 +170,7 @@ export function ModsPanel({
   const saveLayout = useSaveSeparators(game.id);
   const showMenu = useContextMenu();
   const remote = useRemoteMod();
-  const confirm = useConfirm();
+  const askRemove = useConfirmRemove();
   const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
   const anchor = useRef<number | null>(null);
   const [columnIds, setColumnIds] = useLocalStorage<ColumnId[]>(
@@ -183,7 +185,11 @@ export function ModsPanel({
   const [direction, setDirection] = useState<Direction>("asc");
   const view: ModsView = settings?.modsView ?? "list";
   const inOrderView = view === "priority";
-  const all = mods ?? EMPTY;
+  // Mods the settings keep off show as off, whatever was saved.
+  const all = useMemo(
+    () => (mods ?? EMPTY).map((mod) => (mod.blocked ? { ...mod, enabled: false } : mod)),
+    [mods],
+  );
   const ordered = useMemo(() => [...all].sort(compare.priority), [all]);
   // Separators can be turned off in Settings: the list is flat then.
   const separatorsOn = settings?.showSeparators !== false;
@@ -224,6 +230,29 @@ export function ModsPanel({
     [game.instance, game.loaders, game.skipIncompatible],
   );
 
+  // In load order a search hides nothing, so mods can still be dragged: it
+  // marks the matches and goes to them, one by one with Enter.
+  const [matchAt, setMatchAt] = useState(0);
+  const matches = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!inOrderView || !term) return null;
+    return ordered.filter(
+      (mod) =>
+        mod.name.toLowerCase().includes(term) &&
+        !(game.hideIncompatible && isIncompatible(mod, compat)),
+    );
+  }, [ordered, query, inOrderView, game.hideIncompatible, compat]);
+  const matchIds = useMemo(
+    () => (matches ? new Set(matches.map((mod) => mod.id)) : null),
+    [matches],
+  );
+  const matchIndex = matches?.length ? matchAt % matches.length : 0;
+  const currentMatch = matches?.[matchIndex]?.id ?? null;
+  const stepMatch = (by: number) => {
+    const count = matches?.length ?? 0;
+    if (count > 0) setMatchAt((matchIndex + by + count) % count);
+  };
+
   // What the view draws: groups in load order; inside each, the search and
   // sort of the toolbar. Folded groups keep their header only.
   const items = useMemo(() => {
@@ -242,6 +271,13 @@ export function ModsPanel({
       tokens.flatMap((token) => (token.kind === "mod" && token.group === id ? [token.mod] : []));
     const out: ViewItem[] = [];
     if (inOrderView) {
+      const openForMatch = new Set(
+        tokens.flatMap((token) =>
+          token.kind === "mod" && token.group !== null && matchIds?.has(token.mod.id)
+            ? [token.group]
+            : [],
+        ),
+      );
       // The real load order: each group where its mods are.
       for (const token of tokens) {
         if (token.kind === "separator") {
@@ -253,8 +289,11 @@ export function ModsPanel({
             shown: arrange(members).length,
           });
         } else {
+          // A folded group opens while the search is on one of its mods.
           const folded =
-            token.group !== null && layout.separators.find((s) => s.id === token.group)?.collapsed;
+            token.group !== null &&
+            layout.separators.find((s) => s.id === token.group)?.collapsed &&
+            !openForMatch.has(token.group);
           if (!folded && !hidden(token.mod))
             out.push({ kind: "mod", mod: token.mod, group: token.group });
         }
@@ -281,7 +320,17 @@ export function ModsPanel({
         for (const mod of shown) out.push({ kind: "mod", mod, group: token.separator.id });
     }
     return out;
-  }, [tokens, layout, query, sortKey, direction, inOrderView, game.hideIncompatible, compat]);
+  }, [
+    tokens,
+    layout,
+    query,
+    sortKey,
+    direction,
+    inOrderView,
+    matchIds,
+    game.hideIncompatible,
+    compat,
+  ]);
 
   const visible = useMemo(
     () => items.flatMap((item) => (item.kind === "mod" ? [item.mod] : [])),
@@ -311,27 +360,16 @@ export function ModsPanel({
 
   const confirmRemove = async (targets: ModEntry[], everything = false) => {
     if (targets.length === 0 || locked) return;
-    const what = everything
-      ? t("all {count} mods", { count: targets.length })
-      : targets.length === 1
-        ? `"${targets[0]?.name}"`
-        : t("{count} mods", { count: targets.length });
-    const confirmed = await confirm({
-      title: targets.length === 1 ? t("Remove mod") : t("Remove mods"),
-      message: settings?.deletePermanently
-        ? t("Remove {what}? The files are deleted permanently.", { what })
-        : t("Remove {what}? You can undo it.", { what }),
-      tone: "danger",
-      confirm: t("Remove"),
-    });
-    if (!confirmed) return;
+    if (!(await askRemove(targets, { everything }))) return;
     removeMods.mutate(targets.map((mod) => mod.id));
     selectNone();
   };
 
   const setEnabled = (targets: ModEntry[], enabled: boolean) => {
     if (locked) return;
-    const ids = targets.filter((mod) => mod.enabled !== enabled).map((mod) => mod.id);
+    const ids = targets
+      .filter((mod) => mod.enabled !== enabled && !mod.blocked)
+      .map((mod) => mod.id);
     if (ids.length > 0) setModsEnabled.mutate({ ids, enabled });
   };
 
@@ -432,6 +470,19 @@ export function ModsPanel({
     });
   };
 
+  /** Deletes a group with every mod in it. */
+  const removeGroup = async (separator: Separator, members: ModEntry[]) => {
+    if (locked || !(await askRemove(members, { group: separatorName(separator) }))) return;
+    try {
+      await removeMods.mutateAsync(members.map((mod) => mod.id));
+    } catch {
+      // Reported by the mutation: the group stays with its mods.
+      return;
+    }
+    latest.current.removeSeparator(separator);
+    selectNone();
+  };
+
   const moveTo = (targets: ModEntry[], separatorId: string | null) => {
     const keys = new Set(targets.map((mod) => `m:${mod.id}`));
     commit(moveIntoGroup(tokens, keys, separatorId));
@@ -459,7 +510,7 @@ export function ModsPanel({
           ...layout.separators.slice(0, 12).map(
             (separator) =>
               ({
-                label: separator.name,
+                label: separatorName(separator),
                 icon: <FolderInput />,
                 disabled: locked,
                 onSelect: () => moveTo(targets, separator.id),
@@ -483,7 +534,7 @@ export function ModsPanel({
     {
       label: t("Enable all mods"),
       icon: <Power />,
-      disabled: locked || all.every((mod) => mod.enabled),
+      disabled: locked || all.every((mod) => mod.enabled || mod.blocked),
       onSelect: () => setEnabled(all, true),
     },
     {
@@ -532,11 +583,11 @@ export function ModsPanel({
   ];
 
   const separatorEntries = (separator: Separator, members: ModEntry[]): ContextMenuEntry[] => [
-    { type: "label", label: separator.name },
+    { type: "label", label: separatorName(separator) },
     {
       label: t("Enable its mods"),
       icon: <Power />,
-      disabled: locked || members.every((mod) => mod.enabled),
+      disabled: locked || members.every((mod) => mod.enabled || mod.blocked),
       onSelect: () => setEnabled(members, true),
     },
     {
@@ -563,6 +614,13 @@ export function ModsPanel({
       danger: true,
       onSelect: () => removeSeparator(separator),
     },
+    {
+      label: t("Delete separator and its mods"),
+      icon: <Trash2 />,
+      danger: true,
+      disabled: locked || members.length === 0,
+      onSelect: () => void removeGroup(separator, members),
+    },
   ];
 
   const modEntries = (mod: ModEntry, targets: ModEntry[]): ContextMenuEntry[] => {
@@ -572,7 +630,7 @@ export function ModsPanel({
         {
           label: t("Enable selected"),
           icon: <Power />,
-          disabled: locked || targets.every((entry) => entry.enabled),
+          disabled: locked || targets.every((entry) => entry.enabled || entry.blocked),
           onSelect: () => setEnabled(targets, true),
         },
         {
@@ -618,7 +676,7 @@ export function ModsPanel({
         : {
             label: t("Enable"),
             icon: <Power />,
-            disabled: locked,
+            disabled: locked || mod.blocked,
             onSelect: () => setEnabled([mod], true),
           },
       { label: t("Properties"), icon: <Info />, onSelect: () => onProperties(mod) },
@@ -679,6 +737,7 @@ export function ModsPanel({
     installer,
     onProperties,
     updateSeparator,
+    removeSeparator,
     setCollapsed,
     onMove,
   };
@@ -836,7 +895,7 @@ export function ModsPanel({
                 icon={<SquareStack className="size-4" />}
                 onSelect={() => void installer.pickModpack()}
               >
-                {t("Modrinth modpack (.mrpack)")}
+                {t("Modpack (.mrpack or .zip)")}
               </MenuItem>
             )}
           </Menu>
@@ -894,14 +953,41 @@ export function ModsPanel({
         )}
 
         <div className="ml-auto flex min-w-0 items-center gap-1">
-          {!inOrderView && (
-            <SearchInput
-              className="thm-mods-search mr-1 w-56 min-w-0"
-              placeholder={t("Search mods")}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
+          {matches && (
+            <span className="mr-1 flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted">
+              <span className="mr-1">
+                {matches.length > 0 ? `${matchIndex + 1}/${matches.length}` : t("No matches")}
+              </span>
+              <button
+                aria-label={t("Previous match")}
+                disabled={matches.length < 2}
+                onClick={() => stepMatch(-1)}
+                className={iconButton}
+              >
+                <ChevronUp className="size-4" />
+              </button>
+              <button
+                aria-label={t("Next match")}
+                disabled={matches.length < 2}
+                onClick={() => stepMatch(1)}
+                className={iconButton}
+              >
+                <ChevronDown className="size-4" />
+              </button>
+            </span>
           )}
+          <SearchInput
+            className="thm-mods-search mr-1 w-56 min-w-0"
+            placeholder={inOrderView ? t("Find a mod") : t("Search mods")}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setMatchAt(0);
+            }}
+            onKeyDown={(event) => {
+              if (inOrderView && event.key === "Enter") stepMatch(event.shiftKey ? -1 : 1);
+            }}
+          />
 
           {inOrderView ? (
             <Menu
@@ -1034,7 +1120,12 @@ export function ModsPanel({
                 className="min-h-64 pb-20"
               >
                 {view === "priority" ? (
-                  <ModPriorityList {...viewProps} columns={columns} />
+                  <ModPriorityList
+                    {...viewProps}
+                    columns={columns}
+                    matches={matchIds}
+                    currentMatch={currentMatch}
+                  />
                 ) : view === "grid" ? (
                   <ModGrid {...viewProps} />
                 ) : view === "tiles" ? (
@@ -1052,7 +1143,7 @@ export function ModsPanel({
         <SelectionBar
           count={selectedMods.length}
           total={visible.length}
-          allEnabled={locked || selectedMods.every((mod) => mod.enabled)}
+          allEnabled={locked || selectedMods.every((mod) => mod.enabled || mod.blocked)}
           allDisabled={locked || selectedMods.every((mod) => !mod.enabled)}
           onSelectAll={selectAll}
           onSelectNone={selectNone}

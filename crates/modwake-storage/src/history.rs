@@ -4,7 +4,7 @@ use modwake_core::{GameId, RestorePoint};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use crate::{error::StorageError, mods::ModStore};
+use crate::{error::StorageError, libraries::is_parked, mods::ModStore};
 
 pub(crate) const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS profiles (
@@ -210,7 +210,7 @@ impl ModStore {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?;
-        match row {
+        match row.filter(|(key, _)| !is_parked(key)) {
             Some((game, state)) => Ok(Some((GameId::new(game)?, Snapshot::from_json(&state)))),
             None => Ok(None),
         }

@@ -10,6 +10,17 @@ import { ModsLocked, type SeparatorHandlers, type ViewItem } from "./types";
 import { GroupMotion, useModSortable, useTargetGroup } from "./useModDnd";
 import { t } from "@/lib/i18n";
 
+/**
+ * The name of a group. The one unrecognized mods go to is translated, unless
+ * the user gave it another name.
+ */
+export function separatorName(separator: Separator): string {
+  if (separator.id !== "sep-unknown" || separator.name !== "Unknown") return separator.name;
+  // Plural in other languages, unlike the "Unknown" shown on each mod.
+  const translated = t("Unknown mods");
+  return translated === "Unknown mods" ? "Unknown" : translated;
+}
+
 interface SeparatorHeaderProps extends SeparatorHandlers {
   separator: Separator;
   mods: ModEntry[];
@@ -44,8 +55,10 @@ export function SeparatorHeader({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(separator.name);
   const input = useRef<HTMLInputElement>(null);
+  const name = separatorName(separator);
   const enabled = mods.filter((mod) => mod.enabled).length;
-  const allOn = mods.length > 0 && enabled === mods.length;
+  const switchable = mods.filter((mod) => !mod.blocked).length;
+  const allOn = switchable > 0 && enabled === switchable;
 
   useEffect(() => {
     if (editing) {
@@ -56,8 +69,8 @@ export function SeparatorHeader({
 
   const commit = () => {
     setEditing(false);
-    const name = draft.trim();
-    if (name && name !== separator.name) onRename(separator, name);
+    const next = draft.trim();
+    if (next && next !== name) onRename(separator, next);
     else setDraft(separator.name);
   };
 
@@ -83,7 +96,7 @@ export function SeparatorHeader({
     >
       {handle && (
         <button
-          aria-label={t("Move {name}", { name: separator.name })}
+          aria-label={t("Move {name}", { name })}
           className="w-4 shrink-0 cursor-grab touch-none text-muted opacity-60 hover:text-fg hover:opacity-100 active:cursor-grabbing"
           {...handle.attributes}
           {...handle.listeners}
@@ -92,11 +105,7 @@ export function SeparatorHeader({
         </button>
       )}
       <button
-        aria-label={
-          collapsed
-            ? t("Expand {name}", { name: separator.name })
-            : t("Collapse {name}", { name: separator.name })
-        }
+        aria-label={collapsed ? t("Expand {name}", { name }) : t("Collapse {name}", { name })}
         aria-expanded={!collapsed}
         onClick={() => onCollapse(separator, !collapsed)}
         className="shrink-0 rounded-md p-0.5 text-muted transition-colors hover:bg-white/10 hover:text-fg"
@@ -126,12 +135,12 @@ export function SeparatorHeader({
         <button
           title={t("Click to rename")}
           onClick={() => {
-            setDraft(separator.name);
+            setDraft(name);
             setEditing(true);
           }}
           className="min-w-0 truncate rounded-md px-1 py-0.5 text-left font-semibold text-fg hover:bg-white/10"
         >
-          {separator.name}
+          {name}
         </button>
       )}
       <span
@@ -144,7 +153,7 @@ export function SeparatorHeader({
       {dropping === "into" ? (
         <span className="flex min-w-0 grow items-center gap-1.5 text-xs font-medium text-accent-soft">
           <FolderInput className="size-3.5 shrink-0" />
-          <span className="truncate">{t("Drop to add to {name}", { name: separator.name })}</span>
+          <span className="truncate">{t("Drop to add to {name}", { name })}</span>
         </span>
       ) : (
         <span className="h-px min-w-4 grow bg-line" />
@@ -152,15 +161,15 @@ export function SeparatorHeader({
       <Switch
         label={
           allOn
-            ? t("Disable every mod in {name}", { name: separator.name })
-            : t("Enable every mod in {name}", { name: separator.name })
+            ? t("Disable every mod in {name}", { name })
+            : t("Enable every mod in {name}", { name })
         }
         checked={allOn}
-        disabled={locked || mods.length === 0}
+        disabled={locked || switchable === 0}
         onChange={(on) => onEnableGroup(mods, on)}
       />
       <button
-        aria-label={t("Actions for {name}", { name: separator.name })}
+        aria-label={t("Actions for {name}", { name })}
         onClick={(event) => onSeparatorMenu(separator, mods, event)}
         className="shrink-0 rounded-md p-1 text-muted transition-colors hover:bg-white/10 hover:text-fg"
       >

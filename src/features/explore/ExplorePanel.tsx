@@ -51,6 +51,7 @@ import {
   shortDate,
   titleCase,
   useCatalogState,
+  usesLoaders,
   type CatalogState,
 } from "./shared";
 import { t, translateMessage } from "@/lib/i18n";
@@ -85,6 +86,9 @@ interface Prefs {
   /** Loader and version follow the instance in use until the user picks others. */
   followInstance?: boolean;
 }
+
+/** Saved as the type when the user wants them all. */
+const ALL_TYPES = "all";
 
 const DEFAULT_PREFS: Prefs = {
   projectType: null,
@@ -169,11 +173,15 @@ export function ExplorePanel({ game }: { game: GameSummary }) {
   const search = useDebounced(query.trim(), 350);
 
   const types = info?.projectTypes ?? [];
-  const type = types.some((option) => option.id === prefs.projectType)
-    ? prefs.projectType
-    : (types[0]?.id ?? null);
+  // Every type at once, for sites with several.
+  const everyType = types.length > 1 && prefs.projectType === ALL_TYPES;
+  const type = everyType
+    ? null
+    : types.some((option) => option.id === prefs.projectType)
+      ? prefs.projectType
+      : (types[0]?.id ?? null);
   // Loaders only filter mods: packs and shaders work with any of them.
-  const usesLoader = (info?.loaders.length ?? 0) > 0 && (type === "mod" || type === "modpack");
+  const usesLoader = (info?.loaders.length ?? 0) > 0 && usesLoaders(type);
   const sorts = info?.sorts ?? [];
   // A saved order the catalog does not offer falls back to its default.
   const sort = sorts.some((option) => option.id === prefs.sort) ? prefs.sort : null;
@@ -186,7 +194,9 @@ export function ExplorePanel({ game }: { game: GameSummary }) {
   const chosenLoader = follow && instanceLoader ? instanceLoader : prefs.loader;
   const gameVersion = follow && instance?.version ? instance.version : prefs.gameVersion;
   const loader = usesLoader ? chosenLoader : null;
-  const filters = { loader, gameVersion };
+  // With every type listed nothing is filtered by loader, but installing a mod
+  // still picks the file for the right one.
+  const filters = { loader: everyType ? chosenLoader : loader, gameVersion };
   const catalog = useCatalogState(game.id, provider, filters);
 
   const { data: categoryList = [] } = useQuery({
@@ -349,6 +359,15 @@ export function ExplorePanel({ game }: { game: GameSummary }) {
               value={translateMessage(types.find((option) => option.id === type)?.name ?? "All")}
               className="min-w-0"
             >
+              <MenuItem
+                active={everyType}
+                onSelect={() => {
+                  change({ projectType: ALL_TYPES });
+                  setCategories([]);
+                }}
+              >
+                {t("All")}
+              </MenuItem>
               {types.map((option) => (
                 <MenuItem
                   key={option.id}

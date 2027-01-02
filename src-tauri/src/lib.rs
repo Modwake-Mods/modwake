@@ -76,6 +76,7 @@ pub fn run() {
 
             let state = Arc::new(AppState::load(dirs)?);
             let _ = state.app.set(app.handle().clone());
+            instances::prepare(&state);
             deployer::start(Arc::clone(&state));
             tooldl::ensure_all(&state);
             repo::auto_scan(&state);
@@ -118,11 +119,19 @@ pub fn run() {
                     let _ = curseforge::register(&state, true);
                 }
             }
+            links::keep_registered(&state);
             assoc::refresh(&state);
             // Started by a double click on a file: the window asks for it
             // when it is ready.
             assoc::handle_args(&state, &std::env::args().collect::<Vec<_>>());
             app.manage(state);
+            // The window asks to be shown once it has something to show. If
+            // that never happens, a window with a problem beats none.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(6));
+                commands::settings::reveal(&handle);
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -191,10 +200,12 @@ pub fn run() {
             commands::catalog::catalog_updates,
             commands::catalog::catalog_download,
             commands::catalog::install_modpack,
+            commands::catalog::is_modpack,
             commands::instances::list_instances,
             commands::instances::switch_instance,
             commands::instances::add_instance,
             commands::instances::create_instance,
+            commands::instances::duplicate_instance,
             commands::instances::remove_instance,
             commands::instances::rename_instance,
             commands::instances::edit_instance,
@@ -239,6 +250,7 @@ pub fn run() {
             commands::repo::repo_install,
             commands::repo::repo_scan,
             commands::repo::remove_game,
+            commands::settings::show_window,
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::nexus_account,

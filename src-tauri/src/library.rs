@@ -309,6 +309,10 @@ pub fn summarize(plugin: &Plugin, settings: &Settings, preparing: bool) -> GameS
         has_plugins: plugin.manifest.plugins.is_some(),
         has_tools: plugin.has_tools(),
         has_sources: !crate::catalog::sites(plugin, settings).is_empty(),
+        catalogs: crate::catalog::sites(plugin, settings)
+            .into_iter()
+            .filter_map(|site| site.provider(plugin))
+            .collect(),
         active_profile: active_profile(settings, plugin),
         media: plugin.media(),
         preparing,
@@ -826,6 +830,65 @@ pub struct ModSource {
     /// Dependencies the user does not want to hear about, as `site:id`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ignored_dependencies: Vec<String>,
+    /// The game's plugin did not recognise it when it was installed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unknown: bool,
+}
+
+/// Whether the plugin does not recognise an installed mod. Decided when it is
+/// installed, so mods from before are never marked.
+pub fn is_unknown(plugin: &Plugin, mod_dir: &Path, source: &ModSource) -> bool {
+    source.unknown && !plugin.manifest.mods.accept_any && mod_type(mod_dir).is_none()
+}
+
+/// Whether anything inside `dir` belongs to the game, for mods that no mod
+/// type took: a file type the plugin accepts, or the file that describes a
+/// mod. A plugin that says nothing about its mods takes them all.
+pub fn recognises(plugin: &Plugin, dir: &Path) -> bool {
+    let manifest = &plugin.manifest;
+    let mut extensions = accepted_extensions(plugin);
+    if let Some(plugins) = &manifest.plugins {
+        extensions.extend(plugins.extensions.iter().map(|ext| clean_ext(ext)));
+    }
+    let details: Vec<regex::Regex> = manifest
+        .mods
+        .metadata
+        .iter()
+        .filter_map(|spec| {
+            let glob = format!("**/{}", spec.file.trim_start_matches("**/"));
+            regex::Regex::new(&modwake_plugin::glob_to_regex(&glob)).ok()
+        })
+        .collect();
+    let typed = manifest.mod_types.iter().any(|kind| !kind.detect.is_empty());
+    if manifest.mods.accept_any || !typed && extensions.is_empty() && details.is_empty() {
+        return true;
+    }
+    contains_file(dir, dir, &|relative| {
+        Path::new(relative)
+            .extension()
+            .is_some_and(|ext| extensions.contains(&ext.to_string_lossy().to_ascii_lowercase()))
+            || details.iter().any(|re| re.is_match(relative))
+    })
+}
+
+fn contains_file(root: &Path, dir: &Path, wanted: &dyn Fn(&str) -> bool) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        let relative = path
+            .strip_prefix(root)
+            .map(|path| path.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => {
+                relative != META_DIR && contains_file(root, &path, wanted)
+            }
+            Ok(kind) => kind.is_file() && wanted(&relative),
+            Err(_) => false,
+        }
+    })
 }
 
 /// Catalog metadata kept with a downloaded mod: the files themselves often

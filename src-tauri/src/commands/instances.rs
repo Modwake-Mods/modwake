@@ -4,7 +4,11 @@ use modwake_core::{GameId, InstanceInfo, SeparatorLayout};
 use tauri::State;
 
 use super::blocking;
-use crate::{error::CommandResult, instances, separators, state::AppState};
+use crate::{
+    error::{CommandError, CommandResult},
+    instances, loaders, separators,
+    state::AppState,
+};
 
 /// Every instance of a game, the one in use marked active.
 #[tauri::command]
@@ -55,6 +59,7 @@ pub async fn create_instance(
     loader: Option<String>,
 ) -> CommandResult<String> {
     blocking(&state, move |state| {
+        instances::ensure_no_downloads(state, &game_id)?;
         let created = instances::create(state, &game_id, &name, version, loader, None)?;
         instances::switch(state, &game_id, &created.id)?;
         Ok(created.id)
@@ -62,6 +67,25 @@ pub async fn create_instance(
     .await
 }
 
+/// Makes a new instance with a copy of the mods of another one.
+#[tauri::command]
+pub async fn duplicate_instance(
+    state: State<'_, Arc<AppState>>,
+    game_id: GameId,
+    id: String,
+    name: String,
+) -> CommandResult<()> {
+    let state = Arc::clone(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        let created = instances::duplicate(&state, &game_id, &id, &name)?;
+        loaders::copy(&state, &game_id, &id, &created.id);
+        Ok(())
+    })
+    .await
+    .map_err(|err| CommandError::Internal(err.to_string()))?
+}
+
+/// Removes an instance the user added, with its mods.
 #[tauri::command]
 pub async fn remove_instance(
     state: State<'_, Arc<AppState>>,

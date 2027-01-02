@@ -98,7 +98,7 @@ Modwake only looks in the stores the user has (Settings › Stores; none chosen 
 
 `stores.nexus` is the game's Nexus Mods domain, such as `nexus = "fallout4"`. When the user lets Modwake open Nexus Mods links (Settings › Integrations), an `nxm://` link for that domain is downloaded with the user's API key and installed into this game. It also adds Nexus Mods to the Explore tab (see [Nexus Mods](#nexus-mods)) and "Browse mods on Nexus Mods" to the game's menu.
 
-`stores.curseforge` is the game on CurseForge: its name in the website's addresses, such as `curseforge = "sims4"` for `curseforge.com/sims4`, or its numeric id, such as `"432"` for Minecraft. It adds CurseForge to the Explore tab and "Browse mods on CurseForge" to the game's menu. When the user lets Modwake open CurseForge links and saves a CurseForge API key (Settings › Integrations), a `curseforge://install?addonId=..&fileId=..` link for that game is downloaded and installed into this game. No host has to be in `permissions.net`. Files whose authors do not allow other apps to download them open on the CurseForge website instead; CurseForge modpacks are not supported yet.
+`stores.curseforge` is the game on CurseForge: its name in the website's addresses, such as `curseforge = "sims4"` for `curseforge.com/sims4`, or its numeric id, such as `"432"` for Minecraft. It adds CurseForge to the Explore tab and "Browse mods on CurseForge" to the game's menu. When the user lets Modwake open CurseForge links and saves a CurseForge API key (Settings › Integrations), a `curseforge://install?addonId=..&fileId=..` link for that game is downloaded and installed into this game. No host has to be in `permissions.net`. Files whose authors do not allow other apps to download them open on the CurseForge website instead. For games with `[instances]`, Explore also lists CurseForge modpacks.
 
 ### Instances
 
@@ -249,6 +249,15 @@ name = "Sims 4 packages (CC)"
 extensions = ["package"]
 ```
 
+Modwake checks what an installed mod holds. When no mod type detects it, and it has none of the accepted file types nor a metadata file, the mod is unknown: it goes to the "Unknown" group and, unless the user allows unknown mods in Settings › General, it cannot be turned on. Mods installed before are never marked. Write `detect` patterns that cover every kind of mod the game takes. For games whose mods can be any file, turn the check off:
+
+```toml
+[mods]
+accept_any = true
+```
+
+A plugin with no `detect` patterns, `extensions` or `[[mods.metadata]]` accepts everything too.
+
 `mods.inspect` lists zip based file types, such as `jar`, whose contents mod type patterns can see as if the file were a folder: `**/*.jar/fabric.mod.json` matches a Fabric mod.
 
 `mods.ignore` lists globs of names in the game's mods folder that Scan for existing mods never offers to import, such as `workshop-*`.
@@ -280,7 +289,7 @@ The original archive of every installed mod is kept, so the mod can be installed
 [[file_associations]]
 extension = "mrpack"          # without the dot
 name = "Modrinth modpack"     # what the system calls these files
-opens = "modpack"             # "mod" (default): like Install mod; "modpack": like a Modrinth modpack
+opens = "modpack"             # "mod" (default): like Install mod; "modpack": like a modpack
 # mod_type = "scripts"        # the mod type to use when several accept the file
 ```
 
@@ -499,6 +508,8 @@ net = ["api.modrinth.com", "cdn.modrinth.com"]
 Every request needs its host in `permissions.net`, over https. A download is installed like any archive, with the loader picked in the filters preferred as mod type, and shows in Downloads.
 
 ### Modrinth links and modpacks
+
+CurseForge modpacks work in the same way, from Explore or from a `.zip` (or its unpacked folder) with a `manifest.json` whose `manifestType` is `minecraftModpack`. Their files are looked up with the user's CurseForge API key. Files whose authors do not allow other apps to download them are named at the end, to get them from the website.
 
 When the user lets Modwake open Modrinth links (Settings › Integrations), a `modrinth://mod/<slug>` link from the Modrinth App buttons of modrinth.com is installed into the first game whose `provider = "modrinth"` source lists that kind of project. Mods get the version that fits the instance in use; a mod already installed from the same project is replaced.
 

@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { loadLanguage } from "@/lib/i18n";
+import { ipc } from "@/lib/ipc";
 import "./styles/index.css";
 
 const root = document.getElementById("root");
@@ -15,3 +16,7 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+// The window starts hidden, so it never shows an empty page. A timer and not
+// an animation frame: a hidden window may not draw frames.
+setTimeout(() => void ipc.showWindow(), 60);

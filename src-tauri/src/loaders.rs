@@ -842,6 +842,40 @@ pub fn installed(state: &AppState, game: &GameId, instance: &str) -> Option<Inst
     installed_record(state, game, instance)
 }
 
+/// Gives a copied instance the loader Modwake installed in the original, so
+/// the launcher can start it too. A problem is only logged: the user can
+/// still install the loader by hand.
+pub fn copy(state: &Arc<AppState>, game: &GameId, from: &str, to: &str) {
+    let Some(record) = installed_record(state, game, from) else {
+        return;
+    };
+    // `start` refuses an instance that already names a loader.
+    let result = forget_loader(state, game, to).and_then(|()| {
+        start(
+            state,
+            game,
+            to,
+            &record.loader,
+            &record.game_version,
+            &record.loader_version,
+        )
+    });
+    if let Err(err) = result {
+        state.log(&format!("the loader of {from} was not copied: {err}"));
+    }
+}
+
+fn forget_loader(state: &AppState, game: &GameId, instance: &str) -> CommandResult<()> {
+    let mut settings = state.settings();
+    for custom in &mut settings.game_mut(game).custom_instances {
+        if custom.id == instance {
+            custom.loader = None;
+            custom.loader_version = None;
+        }
+    }
+    state.persist_settings(&settings)
+}
+
 /// Takes the loader Modwake installed out of an instance: its launcher
 /// entry goes, and its files when no other instance uses that version.
 pub fn remove(state: &AppState, game: &GameId, instance_id: &str) -> CommandResult<()> {

@@ -43,13 +43,14 @@ export function DependenciesBanner({ game }: { game: GameSummary }) {
         : t("{missing} required mods are missing", { missing });
   return (
     <>
-      <div className="mb-4 flex items-center gap-3 rounded-ui border border-warning/30 bg-warning/10 px-3 py-2">
+      <button
+        onClick={() => setOpen(true)}
+        className="mb-4 flex w-full items-center gap-3 rounded-ui border border-warning/30 bg-warning/10 px-3 py-2 text-left transition-colors hover:bg-warning/15"
+      >
         <AlertTriangle className="size-4 shrink-0 text-warning" />
-        <p className="min-w-0 grow truncate text-sm">{text}</p>
-        <Button className="h-8 shrink-0 px-3 text-xs" onClick={() => setOpen(true)}>
-          {t("Review")}
-        </Button>
-      </div>
+        <span className="min-w-0 grow truncate text-sm">{text}</span>
+        <span className="shrink-0 text-xs font-medium text-warning">{t("Review")}</span>
+      </button>
       {open && <DependenciesDialog game={game} onClose={() => setOpen(false)} />}
     </>
   );
@@ -73,7 +74,8 @@ function DependenciesDialog({ game, onClose }: { game: GameSummary; onClose: () 
   return (
     <Dialog
       open
-      title={t("Dependencies")}
+      size="md"
+      title={t("Dependency errors")}
       onClose={onClose}
       footer={
         <>
@@ -102,12 +104,19 @@ function DependenciesDialog({ game, onClose }: { game: GameSummary; onClose: () 
           >
             <Puzzle className="size-4 shrink-0 text-muted" />
             <div className="min-w-0 grow">
-              <p className="truncate text-sm font-medium">{item.dependency.name}</p>
-              <p className="truncate text-xs text-muted">
+              <p className="break-words text-sm font-medium">{item.dependency.name}</p>
+              <p className="text-xs text-muted">
+                {item.disabledMod !== null
+                  ? t("Installed, but turned off.")
+                  : t("It is not installed.")}
+              </p>
+              <p className="break-words text-xs text-muted">
                 {t("Needed by {list}", { list: item.neededByNames.join(", ") })}
               </p>
               {item.dependency.note && (
-                <p className="line-clamp-2 text-xs text-muted">{item.dependency.note}</p>
+                <p className="mt-1 whitespace-pre-line break-words text-xs">
+                  {item.dependency.note}
+                </p>
               )}
             </div>
             <InstallAction game={game} item={item} install={install} />

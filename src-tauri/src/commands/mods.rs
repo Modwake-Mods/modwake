@@ -384,9 +384,11 @@ pub(crate) fn place(
         None => unique_dir(&mods_dir, name),
     };
     finish_staged(staged, &dest, chosen)?;
+    let unknown = chosen.is_none() && !library::recognises(&*state.plugin(game)?, &dest);
     library::write_source(
         &dest,
         &ModSource {
+            unknown,
             archive: archive.map(|path| path.to_string_lossy().into_owned()),
             fomod: false,
             choices: Vec::new(),
@@ -398,6 +400,9 @@ pub(crate) fn place(
     )?;
     if let Some(kept) = kept {
         kept.restore(&dest)?;
+    }
+    if unknown && replace.is_none() {
+        crate::separators::add_unknown(state, game, &folder_of(&dest))?;
     }
     let entry = find_entry(state, game, &folder_of(&dest))?;
     if replace.is_some() {
@@ -418,6 +423,11 @@ pub fn install_from(
 ) -> CommandResult<InstallOutcome> {
     state.ensure_idle(game)?;
     let plugin = &state.plugin(game)?;
+    if plugin.manifest.instances.is_some() && crate::modpack::is_pack(path) {
+        return Err(CommandError::Message(
+            "This is a modpack, not a mod. Install it with Install mod.".into(),
+        ));
+    }
     let text = path.to_string_lossy().into_owned();
     let kind = source_kind(plugin, path, &text)?;
     let name = display_name(path);
@@ -624,13 +634,18 @@ pub(crate) fn install_packaged(
     fs::create_dir_all(&mods_dir)?;
     let dest = unique_dir(&mods_dir, name);
     finish_staged(staged, &dest, chosen.as_ref())?;
+    let unknown = !known && chosen.is_none() && !library::recognises(plugin, &dest);
     library::write_source(
         &dest,
         &ModSource {
+            unknown,
             installed_at: Some(now()),
             ..source
         },
     )?;
+    if unknown {
+        crate::separators::add_unknown(state, game, &folder_of(&dest))?;
+    }
     Ok(Packaged::Placed(folder_of(&dest)))
 }
 

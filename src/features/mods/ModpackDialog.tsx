@@ -105,10 +105,14 @@ interface LinkedPack {
   gameId: string;
   projectId: string;
   title: string;
+  /** The site, when it is not Modrinth. */
+  provider?: string;
+  /** The exact version the link names, if any. */
+  versionId?: string | null;
 }
 
 /**
- * Asks where a modpack opened from a modrinth:// link goes, when the game's
+ * Asks where a modpack opened from a website's link goes, when the game's
  * settings say to ask. Mount once.
  */
 export function ModpackLinkPrompt() {
@@ -137,9 +141,10 @@ export function ModpackLinkPrompt() {
       onChoose={(here) => {
         done();
         ipc
-          .catalogDownload(game.id, "modrinth", pack.projectId, pack.title, {
+          .catalogDownload(game.id, pack.provider ?? "modrinth", pack.projectId, pack.title, {
             loader: null,
             gameVersion: null,
+            versionId: pack.versionId,
             here,
           })
           .then(() => toast.push("info", t("Downloading {title}.", { title: pack.title })))

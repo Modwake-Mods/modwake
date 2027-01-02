@@ -19,7 +19,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, GripVertical, Lock, RotateCcw, Save, Wand2 } from "lucide-react";
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 
 import type { GameSummary, LoadOrder, PluginFile, SortSuggestion } from "@/bindings";
 import { gameDetailsKey, useGameDetails } from "@/features/games/hooks";
@@ -32,6 +32,8 @@ import { ipc } from "@/lib/ipc";
 import { useVirtualRows } from "@/lib/useVirtualRows";
 import { Button, Dialog, EmptyState, Spinner, Switch, Tooltip, useToast } from "@/ui";
 import { t } from "@/lib/i18n";
+
+import { missingMasters, PluginIssuesDialog } from "./PluginIssuesDialog";
 
 const ROW_STRIDE = 44;
 const MEASURING = { droppable: { strategy: MeasuringStrategy.BeforeDragging } };
@@ -66,6 +68,8 @@ export function PluginsPanel({ game }: { game: GameSummary }) {
   });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [suggestion, setSuggestion] = useState<SortSuggestion | null>(null);
+  const [showIssues, setShowIssues] = useState(false);
+  const openIssues = useCallback(() => setShowIssues(true), []);
   const deploying = useDeployLock(game.id);
   const { data: details } = useGameDetails(game.id);
   const options = useMutation({
@@ -113,11 +117,8 @@ export function PluginsPanel({ game }: { game: GameSummary }) {
     (n) => current.active.has(n) && byName.get(n)?.light,
   ).length;
   const loaded = loadedSet(current, byName);
-  const missing = current.order.filter(
-    (n) =>
-      loaded.has(n.toLowerCase()) &&
-      (byName.get(n)?.masters ?? []).some((m) => !loaded.has(m.toLowerCase())),
-  ).length;
+  const issues = missingMasters(order.plugins, loaded);
+  const missing = issues.length;
 
   const toggle = (name: string) => {
     const active = new Set(current.active);
@@ -157,12 +158,15 @@ export function PluginsPanel({ game }: { game: GameSummary }) {
           <Counter label={t("Full")} value={activeFull} max={order.maxFull} />
           <Counter label={t("Light")} value={activeLight} max={order.maxLight} />
           {missing > 0 && (
-            <span className="flex items-center gap-1.5 rounded-ui bg-danger/15 px-2.5 py-1 text-xs text-danger">
+            <button
+              onClick={openIssues}
+              className="flex items-center gap-1.5 rounded-ui bg-danger/15 px-2.5 py-1 text-xs text-danger transition-colors hover:bg-danger/25"
+            >
               <AlertTriangle className="size-3.5" />
               {missing === 1
                 ? t("{missing} missing master", { missing })
                 : t("{missing} missing masters", { missing })}
-            </span>
+            </button>
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -214,12 +218,24 @@ export function PluginsPanel({ game }: { game: GameSummary }) {
           editable={order.writable}
           onReorder={(next) => setDraft({ order: next, active: current.active })}
           onToggle={toggle}
+          onShowIssues={openIssues}
         />
       )}
       {order.listFile && (
         <p className="text-[11px] text-muted">
           {t("Saved to {listFile}", { listFile: order.listFile })}
         </p>
+      )}
+
+      {showIssues && (
+        <PluginIssuesDialog
+          missing={issues}
+          editable={order.writable}
+          onActivate={(names) =>
+            setDraft({ order: current.order, active: new Set([...current.active, ...names]) })
+          }
+          onClose={() => setShowIssues(false)}
+        />
       )}
 
       {suggestion && (
@@ -291,9 +307,18 @@ interface PluginListProps {
   editable: boolean;
   onReorder: (order: string[]) => void;
   onToggle: (name: string) => void;
+  onShowIssues: () => void;
 }
 
-function PluginList({ order, active, byName, editable, onReorder, onToggle }: PluginListProps) {
+function PluginList({
+  order,
+  active,
+  byName,
+  editable,
+  onReorder,
+  onToggle,
+  onShowIssues,
+}: PluginListProps) {
   const scroller = useScrollElement();
   const [dragging, setDragging] = useState<string | null>(null);
   const draggingIndex = dragging === null ? null : order.indexOf(dragging);
@@ -348,6 +373,7 @@ function PluginList({ order, active, byName, editable, onReorder, onToggle }: Pl
                 missing={plugin.masters.filter((m) => !loaded.has(m.toLowerCase()))}
                 editable={editable}
                 onToggle={onToggle}
+                onShowIssues={onShowIssues}
               />
             );
           })}
@@ -365,6 +391,7 @@ interface PluginRowProps {
   missing: string[];
   editable: boolean;
   onToggle: (name: string) => void;
+  onShowIssues: () => void;
 }
 
 const PluginRow = memo(function PluginRow({
@@ -374,6 +401,7 @@ const PluginRow = memo(function PluginRow({
   missing,
   editable,
   onToggle,
+  onShowIssues,
 }: PluginRowProps) {
   const locked = plugin.implicit || !editable;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -424,10 +452,13 @@ const PluginRow = memo(function PluginRow({
       <span className="min-w-0 grow truncate">{plugin.name}</span>
       {missing.length > 0 && active && (
         <Tooltip label={t("Missing masters: {list}", { list: missing.join(", ") })}>
-          <span className="flex items-center gap-1 text-xs text-danger">
+          <button
+            onClick={onShowIssues}
+            className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-danger transition-colors hover:bg-danger/15"
+          >
             <AlertTriangle className="size-3.5" />
             {t("Missing master")}
-          </span>
+          </button>
         </Tooltip>
       )}
       {plugin.provider && (

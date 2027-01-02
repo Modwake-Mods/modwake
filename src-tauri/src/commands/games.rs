@@ -246,7 +246,8 @@ pub async fn launch_game(
             } else {
                 library::executable(plugin, Some(&game_dir), &executable)?
             };
-            let cwd = if executable.starts_with(&game_dir) {
+            let tracked = executable.starts_with(&game_dir);
+            let cwd = if tracked {
                 game_dir.clone()
             } else {
                 executable
@@ -262,7 +263,11 @@ pub async fn launch_game(
                     .current_dir(cwd)
                     .spawn()?;
             }
-            state.processes.launched(&game_id);
+            // A launcher installed elsewhere starts the game out of sight, or
+            // waits for the user: Play stays as it is.
+            if tracked {
+                state.processes.launched(&game_id);
+            }
             Ok(())
         }
     }
@@ -353,27 +358,16 @@ fn programs(
         return Ok(None);
     };
     let launch = &plugin.manifest.launch;
-    let executables: Vec<_> = std::iter::once(&launch.executable)
+    // Launchers installed elsewhere are left out: one that is open does not
+    // mean the game is, and Stop would close the launcher instead.
+    let names = std::iter::once(&launch.executable)
         .chain(launch.alternatives.iter().map(|alt| &alt.executable))
         .filter(|exe| !exe.is_empty())
-        .collect();
-    let names = executables
-        .iter()
-        .copied()
-        .filter_map(|exe| std::path::Path::new(exe.as_str()).file_name())
-        .map(|name| name.to_string_lossy().into_owned())
-        .collect();
-    let extra = executables
-        .iter()
-        .copied()
         .filter_map(|exe| library::executable(plugin, Some(&game_dir), exe).ok())
-        .filter(|path| !path.starts_with(&game_dir))
+        .filter(|path| path.starts_with(&game_dir))
+        .filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
         .collect();
-    Ok(Some(crate::processes::Programs {
-        game_dir,
-        extra,
-        names,
-    }))
+    Ok(Some(crate::processes::Programs { game_dir, names }))
 }
 
 /// Whether the game is `stopped`, `starting` or `running`.

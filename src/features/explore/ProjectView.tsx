@@ -15,6 +15,7 @@ import {
   InstallButton,
   shortDate,
   titleCase,
+  usesLoaders,
   type CatalogState,
   type FileFilters,
 } from "./shared";
@@ -241,7 +242,9 @@ function Versions({
   catalog: CatalogState;
 }) {
   const [all, setAll] = useState(false);
-  const loader = all ? null : filters.loader;
+  const wantedLoader =
+    detail.project.projectType && !usesLoaders(detail.project.projectType) ? null : filters.loader;
+  const loader = all ? null : wantedLoader;
   const gameVersion = all ? null : filters.gameVersion;
   const { data: versions, error } = useQuery({
     queryKey: ["catalogVersions", game.id, provider, detail.project.id, loader, gameVersion],
@@ -250,14 +253,14 @@ function Versions({
     staleTime: 10 * 60 * 1000,
   });
   const installed = catalog.installed.get(detail.project.id);
-  const filtered = !all && (filters.loader !== null || filters.gameVersion !== null);
+  const filtered = !all && (wantedLoader !== null || filters.gameVersion !== null);
 
   return (
     <div>
       {filtered && (
         <p className="mb-3 flex items-center gap-3 text-xs text-muted">
           {t("Showing versions for {list}.", {
-            list: [filters.loader && titleCase(filters.loader), filters.gameVersion]
+            list: [wantedLoader && titleCase(wantedLoader), filters.gameVersion]
               .filter(Boolean)
               .join(" "),
           })}

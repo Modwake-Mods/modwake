@@ -87,4 +87,8 @@ showSeparators: boolean,
 /**
  * Removed mods are deleted at once instead of kept for undo.
  */
-deletePermanently: boolean, };
+deletePermanently: boolean, 
+/**
+ * Mods the game's plugin does not recognise cannot be turned on.
+ */
+blockUnknownMods: boolean, };

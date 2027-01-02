@@ -1,7 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
-import { CloudDownload, ExternalLink, RotateCcw } from "lucide-react";
+import { CloudDownload, Compass, ExternalLink, RotateCcw } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 import type { ModEntry } from "@/bindings";
+import { useGames } from "@/features/games/hooks";
 import { ipc } from "@/lib/ipc";
 import { useToast, type ContextMenuEntry } from "@/ui";
 
@@ -19,11 +21,13 @@ export const siteName = (provider: string) => SITES[provider] ?? provider;
 
 /**
  * Actions on where a mod came from: download the same version again, update
- * it, or open its page. Sites that only allow downloads from their own page
- * (Nexus Mods without Premium) get the page.
+ * it, read about it in Explore, or open its page. Sites that only allow
+ * downloads from their own page (Nexus Mods without Premium) get the page.
  */
 export function useRemoteMod() {
   const toast = useToast();
+  const navigate = useNavigate();
+  const { data: games = [] } = useGames();
   const redownload = useMutation({
     mutationFn: ({ mod, newest }: { mod: ModEntry; newest: boolean }) =>
       ipc.redownloadMod(mod.gameId, mod.id, newest),
@@ -41,6 +45,22 @@ export function useRemoteMod() {
 
   const openPage = (mod: ModEntry) => {
     if (mod.origin) void ipc.openUrl(mod.origin.url);
+  };
+
+  /** Whether Explore has the site the mod came from. */
+  const canView = (mod: ModEntry) =>
+    mod.origin !== null &&
+    (games.find((game) => game.id === mod.gameId)?.catalogs.includes(mod.origin.provider) ?? false);
+
+  /** Opens the mod's project in the Explore tab. */
+  const view = (mod: ModEntry) => {
+    if (!mod.origin) return;
+    const address = new URLSearchParams({
+      tab: "explore",
+      project: mod.origin.projectId,
+      from: mod.origin.provider,
+    });
+    void navigate(`/game/${mod.gameId}?${address}`);
   };
 
   /** Context menu entries for one mod. */
@@ -65,13 +85,20 @@ export function useRemoteMod() {
         onSelect: () => redownload.mutate({ mod, newest: false }),
       });
     }
+    if (canView(mod)) {
+      list.push({
+        label: t("View on {value}", { value: siteName(origin.provider) }),
+        icon: <Compass />,
+        onSelect: () => view(mod),
+      });
+    }
     list.push({
-      label: t("Open on {value}", { value: siteName(origin.provider) }),
+      label: t("Open the {value} website", { value: siteName(origin.provider) }),
       icon: <ExternalLink />,
       onSelect: () => openPage(mod),
     });
     return list;
   };
 
-  return { redownload, openPage, entries };
+  return { redownload, openPage, canView, view, entries };
 }

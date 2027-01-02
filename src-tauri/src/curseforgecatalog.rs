@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::{
     catalog::SearchQuery,
-    curseforge::{self, get, loader_type, number, require_key, API, PROVIDER},
+    curseforge::{self, get, loader_type, number, require_key, API, MODPACK_CLASS, PROVIDER},
     error::{CommandError, CommandResult},
     state::{lock, AppState},
 };
@@ -124,16 +124,44 @@ fn has_mods(answer: &Value) -> bool {
     answer["pagination"]["totalCount"].as_u64() != Some(0)
 }
 
-/// The kinds of projects of the game: mods, texture packs... Modpacks are
-/// left out, since Modwake cannot install them.
-fn classes(state: &AppState, game: u64) -> CommandResult<Vec<(String, String)>> {
+/// Modpacks have the same type name in every catalog; the other kinds keep
+/// CurseForge's numbers.
+const MODPACK: &str = "modpack";
+
+fn type_name(class: u64) -> String {
+    if class == MODPACK_CLASS {
+        MODPACK.into()
+    } else {
+        class.to_string()
+    }
+}
+
+fn class_number(kind: &str) -> Option<u64> {
+    if kind == MODPACK {
+        Some(MODPACK_CLASS)
+    } else {
+        kind.parse().ok()
+    }
+}
+
+/// The kinds of projects of the game: mods, texture packs... Modpacks only
+/// when the game has instances to put them in.
+fn classes(
+    state: &AppState,
+    plugin: &Plugin,
+    game: u64,
+) -> CommandResult<Vec<(String, String)>> {
     let answer = ask(state, &format!("/categories?gameId={game}&classesOnly=true"))?;
     Ok(answer["data"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|class| !text(&class["slug"]).contains("modpack"))
-        .filter_map(|class| Some((class["id"].as_u64()?.to_string(), text(&class["name"]))))
+        .filter(|class| {
+            !text(&class["slug"]).contains(MODPACK)
+                || class["id"].as_u64() == Some(MODPACK_CLASS)
+                    && plugin.manifest.instances.is_some()
+        })
+        .filter_map(|class| Some((type_name(class["id"].as_u64()?), text(&class["name"]))))
         .collect())
 }
 
@@ -146,9 +174,13 @@ pub fn info(state: &AppState, plugin: &Plugin) -> CommandResult<CatalogInfo> {
     let project_types = if needs_key {
         Vec::new()
     } else {
-        let mut classes = classes(state, game_number(state, plugin)?)?;
+        let mut classes = classes(state, plugin, game_number(state, plugin)?)?;
         // Mods first, whatever the site lists first.
-        classes.sort_by_key(|(_, name)| !name.to_lowercase().contains("mod"));
+        classes.sort_by_key(|(id, name)| match id.as_str() {
+            MODPACK => 1,
+            _ if name.to_lowercase().contains("mod") => 0,
+            _ => 2,
+        });
         classes
             .into_iter()
             .map(|(id, name)| CatalogChoice { id, name })
@@ -197,7 +229,7 @@ fn project_of(item: &Value) -> CatalogProject {
         author: text(&item["authors"][0]["name"]),
         icon: https(&item["logo"]["thumbnailUrl"]).or_else(|| https(&item["logo"]["url"])),
         downloads: item["downloadCount"].as_f64().unwrap_or_default() as u64,
-        project_type: item["classId"].as_u64().map(|id| id.to_string()).unwrap_or_default(),
+        project_type: item["classId"].as_u64().map(type_name).unwrap_or_default(),
         categories: item["categories"]
             .as_array()
             .into_iter()
@@ -220,7 +252,7 @@ fn search_path(game: u64, query: &SearchQuery, limit: u32) -> String {
         "/mods/search?gameId={game}&index={}&pageSize={limit}",
         query.offset
     );
-    if let Some(class) = query.project_type.as_ref().and_then(|id| id.parse::<u64>().ok()) {
+    if let Some(class) = query.project_type.as_deref().and_then(class_number) {
         path.push_str(&format!("&classId={class}"));
     }
     if !query.text.trim().is_empty() {
@@ -279,6 +311,10 @@ pub fn search(
             .flatten()
             .map(project_of)
             .filter(|project| !project.id.is_empty())
+            // Among every kind of project, those that cannot be installed.
+            .filter(|project| {
+                project.project_type != MODPACK || plugin.manifest.instances.is_some()
+            })
             .collect(),
         total: u32::try_from(total).unwrap_or(u32::MAX).min(MAX_RESULTS),
         offset: query.offset,
@@ -291,7 +327,7 @@ pub fn categories(
     plugin: &Plugin,
     class: &str,
 ) -> CommandResult<Vec<CatalogCategory>> {
-    let Ok(class) = class.parse::<u64>() else {
+    let Some(class) = class_number(class) else {
         return Ok(Vec::new());
     };
     let game = game_number(state, plugin)?;

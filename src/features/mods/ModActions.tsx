@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   CloudDownload,
+  Compass,
   ExternalLink,
   FolderOpen,
   Info,
@@ -78,9 +79,14 @@ export function ModActions({
           {t("Update to {version}", { version: update.version })}
         </MenuItem>
       )}
+      {origin && remote.canView(mod) && (
+        <MenuItem icon={<Compass className="size-4" />} onSelect={() => remote.view(mod)}>
+          {t("View on {value}", { value: siteName(origin.provider) })}
+        </MenuItem>
+      )}
       {origin && (
         <MenuItem icon={<ExternalLink className="size-4" />} onSelect={() => remote.openPage(mod)}>
-          {t("Open on {value}", { value: siteName(origin.provider) })}
+          {t("Open the {value} website", { value: siteName(origin.provider) })}
         </MenuItem>
       )}
       <MenuSeparator />
@@ -107,6 +113,27 @@ const TONES: Record<string, string> = {
 export function ModLabelChip({ mod, className }: { mod: ModEntry; className?: string }) {
   const compat = useContext(ModsCompat);
   const label = mod.label;
+  if (mod.unknown) {
+    return (
+      <Tooltip
+        label={
+          mod.blocked
+            ? t("Not a mod for this game. You can allow unknown mods in Settings › General.")
+            : t("The game's plugin does not recognize these files.")
+        }
+      >
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1 rounded-md bg-warning/15 px-1.5 py-px text-[10px] font-medium text-warning",
+            className,
+          )}
+        >
+          <AlertTriangle className="size-3" />
+          {t("Unknown")}
+        </span>
+      </Tooltip>
+    );
+  }
   if (!label) return null;
   const tone = label.color ? TONES[label.color] : TONES.accent;
   const wrong = isIncompatible(mod, compat);

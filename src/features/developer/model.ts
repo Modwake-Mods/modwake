@@ -110,6 +110,7 @@ const ORDER: Record<string, string[]> = {
     "conflicts",
     "installers",
     "extensions",
+    "accept_any",
     "file_types",
     "inspect",
     "ignore",

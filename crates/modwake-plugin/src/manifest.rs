@@ -348,6 +348,9 @@ pub struct ModsSection {
     /// can see, as if the file were a folder.
     #[serde(default)]
     pub inspect: Vec<String>,
+    /// The game takes any file, so no mod is ever marked as unknown.
+    #[serde(default)]
+    pub accept_any: bool,
     /// Names in the game's mods folder that Scan mods never offers to import.
     #[serde(default)]
     pub ignore: Vec<String>,

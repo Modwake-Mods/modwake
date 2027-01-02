@@ -248,6 +248,8 @@ mod tests {
                     redownloadable: false,
                 }),
                 update: None,
+                unknown: false,
+                blocked: false,
             },
             source: ModSource::default(),
             declared: Declared::default(),

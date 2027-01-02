@@ -1,5 +1,5 @@
 import { GripVertical } from "lucide-react";
-import { memo, useContext } from "react";
+import { memo, useContext, useEffect } from "react";
 
 import type { ModEntry } from "@/bindings";
 import { useScrollElement } from "@/features/layout/ScrollContext";
@@ -32,13 +32,27 @@ import { t } from "@/lib/i18n";
 
 interface ModPriorityListProps extends ModViewProps {
   columns: readonly ColumnDef[];
+  /** Mods the search found; `null` without a search. The others are dimmed. */
+  matches: ReadonlySet<number> | null;
+  /** The match the search is on: the list scrolls to it. */
+  currentMatch: number | null;
 }
 
 /** Row height (h-12) plus its bottom margin (mb-1), in pixels. */
 const ROW_STRIDE = 52;
 
 export function ModPriorityList(props: ModPriorityListProps) {
-  const { items, separators, columns, selected, conflicts, related, onMove } = props;
+  const {
+    items,
+    separators,
+    columns,
+    selected,
+    conflicts,
+    related,
+    onMove,
+    matches,
+    currentMatch,
+  } = props;
   const handlers = rowHandlers(props);
   const scroller = useScrollElement();
   return (
@@ -76,6 +90,8 @@ export function ModPriorityList(props: ModPriorityListProps) {
           conflicts={conflicts}
           related={related}
           separators={separators}
+          matches={matches}
+          currentMatch={currentMatch}
           handlers={handlers}
         />
       </ModDnd>
@@ -91,10 +107,19 @@ function Rows({
   conflicts,
   related,
   separators,
+  matches,
+  currentMatch,
   handlers,
 }: Pick<
   ModPriorityListProps,
-  "items" | "columns" | "selected" | "conflicts" | "related" | "separators"
+  | "items"
+  | "columns"
+  | "selected"
+  | "conflicts"
+  | "related"
+  | "separators"
+  | "matches"
+  | "currentMatch"
 > & {
   scroller: HTMLElement | null;
   handlers: RowHandlers;
@@ -107,6 +132,22 @@ function Rows({
     scroller,
     pinned: activeIndex,
   });
+  // Rows out of view may not exist yet, so the place comes from the index.
+  // Only a new match scrolls: changes to the list leave the user where they are.
+  useEffect(() => {
+    const list = rows.ref.current;
+    if (currentMatch === null || !list || !scroller) return;
+    const index = items.findIndex((item) => item.kind === "mod" && item.mod.id === currentMatch);
+    if (index < 0) return;
+    const top = list.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    const middle = (scroller.clientHeight - ROW_STRIDE) / 2;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    scroller.scrollTo({
+      top: scroller.scrollTop + top + index * ROW_STRIDE - middle,
+      behavior: calm ? "auto" : "smooth",
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentMatch, scroller]);
   return (
     <ul ref={rows.ref}>
       {rows.before > 0 && <li aria-hidden style={{ height: rows.before }} />}
@@ -130,6 +171,15 @@ function Rows({
               isSelected={selected.has(item.mod.id)}
               badge={conflicts.get(item.mod.id)}
               relation={related.get(item.mod.id)}
+              found={
+                matches === null
+                  ? undefined
+                  : item.mod.id === currentMatch
+                    ? "current"
+                    : matches.has(item.mod.id)
+                      ? "match"
+                      : "other"
+              }
               {...handlers}
             />
           ),
@@ -148,6 +198,8 @@ interface RowProps extends RowHandlers {
   isSelected: boolean;
   badge: ConflictBadge | undefined;
   relation: Relation | undefined;
+  /** What the search makes of the mod, while there is one. */
+  found: "current" | "match" | "other" | undefined;
 }
 
 const Row = memo(function Row({
@@ -158,6 +210,7 @@ const Row = memo(function Row({
   isSelected,
   badge,
   relation,
+  found,
   onToggle,
   onRemove,
   onReinstall,
@@ -192,6 +245,9 @@ const Row = memo(function Row({
           : inTarget
             ? "bg-accent/8"
             : relationClass(relation) || "bg-black/20 hover:bg-black/30",
+        found === "current" && "outline-2 -outline-offset-2 outline-accent",
+        found === "match" && "outline -outline-offset-1 outline-accent/50",
+        found === "other" && "opacity-45",
       )}
     >
       <button
@@ -233,7 +289,7 @@ const Row = memo(function Row({
         label={t("Enable {name}", { name: mod.name })}
         checked={mod.enabled}
         onChange={(enabled) => onToggle(mod, enabled)}
-        disabled={locked}
+        disabled={locked || mod.blocked}
       />
       <ModActions
         mod={mod}

@@ -41,6 +41,10 @@ pub struct ModEntry {
     pub origin: Option<ModOrigin>,
     /// A newer version found online.
     pub update: Option<ModUpdate>,
+    /// The game's plugin does not recognise what is inside.
+    pub unknown: bool,
+    /// It cannot be turned on: it is unknown and the user does not allow those.
+    pub blocked: bool,
 }
 
 /// A newer version of a mod, found online.

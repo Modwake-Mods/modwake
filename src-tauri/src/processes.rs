@@ -1,9 +1,9 @@
 //! Knows whether a game is running, so Play can turn into Stop.
 //!
 //! A game counts as running while a process whose program lives in the game
-//! folder (or is one of its launchers' programs) is alive. Store launchers
-//! start the game a few seconds later, so a launch is remembered for a while
-//! and reported as starting.
+//! folder is alive. Store launchers start the game a few seconds later, so a
+//! launch is remembered for a while and reported as starting. Launchers
+//! installed elsewhere never count: Modwake cannot tell what they run.
 
 use std::{
     collections::HashMap,
@@ -97,13 +97,11 @@ impl Processes {
     }
 }
 
-/// The programs that belong to a game: anything inside its folder, plus
-/// launcher programs installed elsewhere. `names` are the file names of the
+/// The programs that belong to a game: anything inside its folder. `names` are the file names of the
 /// game's programs, used when the system hides a process's full path (for
 /// example a game that runs as administrator).
 pub struct Programs {
     pub game_dir: PathBuf,
-    pub extra: Vec<PathBuf>,
     pub names: Vec<String>,
 }
 
@@ -119,14 +117,10 @@ impl Programs {
     }
 
     fn contains(&self, exe: &Path) -> bool {
-        let exe = normalize(exe);
-        let inside = |root: &Path| {
-            let root = normalize(root);
-            let root = root.trim_end_matches('\\');
-            exe.strip_prefix(root)
-                .is_some_and(|rest| rest.starts_with('\\'))
-        };
-        inside(&self.game_dir) || self.extra.iter().any(|program| normalize(program) == exe)
+        let root = normalize(&self.game_dir);
+        normalize(exe)
+            .strip_prefix(root.trim_end_matches('\\'))
+            .is_some_and(|rest| rest.starts_with('\\'))
     }
 }
 
@@ -151,17 +145,16 @@ mod tests {
     fn programs_match_the_game_folder_only() {
         let programs = Programs {
             game_dir: PathBuf::from(r"C:\Games\Stardew Valley"),
-            extra: vec![PathBuf::from(r"C:\Launchers\Minecraft.exe")],
             names: Vec::new(),
         };
         assert!(programs.contains(Path::new(r"C:\Games\Stardew Valley\StardewModdingAPI.exe")));
         assert!(programs.contains(Path::new(r"c:\games\stardew valley\sub\x.exe")));
         assert!(!programs.contains(Path::new(r"C:\Games\Stardew Valley 2\x.exe")));
-        assert!(programs.contains(Path::new(r"C:\launchers\minecraft.exe")));
+        // An open launcher is not the game.
+        assert!(!programs.contains(Path::new(r"C:\launchers\minecraft.exe")));
         assert!(programs.contains(Path::new(r"\\?\C:\Games\Stardew Valley\x.exe")));
         let slashes = Programs {
             game_dir: PathBuf::from("C:/Games/Stardew Valley/"),
-            extra: Vec::new(),
             names: Vec::new(),
         };
         assert!(slashes.contains(Path::new(r"C:\Games\Stardew Valley\Stardew Valley.exe")));

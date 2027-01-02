@@ -80,6 +80,18 @@ pub enum Site {
     CurseForge,
 }
 
+impl Site {
+    /// The provider id kept with mods installed from this site.
+    pub fn provider(self, plugin: &Plugin) -> Option<String> {
+        match self {
+            Site::Modrinth => Some("modrinth".into()),
+            Site::Api => apicatalog::provider(plugin).map(str::to_owned),
+            Site::Nexus => Some("nexus".into()),
+            Site::CurseForge => Some("curseforge".into()),
+        }
+    }
+}
+
 /// The sites of a game, in the order the plugin lists them. Nexus Mods and
 /// CurseForge are built in: naming the game in `[stores]` is enough.
 pub fn sites(plugin: &Plugin, settings: &modwake_storage::Settings) -> Vec<Site> {
@@ -1348,7 +1360,13 @@ fn attach(
             eprintln!("mod icon not saved: {err}");
         }
     }
-    if enable && !entry.enabled {
+    if entry.blocked {
+        state.notice(
+            "warning",
+            &format!("{} is not a mod for this game, so it stays off.", entry.name),
+            None,
+        );
+    } else if enable && !entry.enabled {
         service::set_enabled(state, game, &[entry.id], true)?;
     }
     state.emit("mods-changed", game.clone());

@@ -208,6 +208,8 @@ pub struct Settings {
     pub show_separators: bool,
     /// Removed mods are deleted at once instead of kept for undo.
     pub delete_permanently: bool,
+    /// Mods the game's plugin does not recognise cannot be turned on.
+    pub block_unknown_mods: bool,
 }
 
 /// The catalog of game plugins offered by Add game. Modwake only installs
@@ -288,6 +290,7 @@ impl Default for Settings {
             developer_mode: false,
             show_separators: true,
             delete_permanently: false,
+            block_unknown_mods: true,
         }
     }
 }

@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::{Path, PathBuf}};
 use modwake_core::{FileStamp, GameId, LinkKind, LinkRecord, ModEntry, ModMetadata};
 use rusqlite::{params, Connection};
 
-use crate::error::StorageError;
+use crate::{error::StorageError, libraries::is_parked};
 
 const SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS mods (
@@ -70,6 +70,7 @@ impl ModStore {
     fn init(conn: Connection) -> Result<Self, StorageError> {
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(crate::history::SCHEMA)?;
+        conn.execute_batch(crate::libraries::SCHEMA)?;
         add_deployed_columns(&conn)?;
         Ok(Self { conn })
     }
@@ -167,6 +168,8 @@ impl ModStore {
                 reinstallable: false,
                 origin: None,
                 update: None,
+                unknown: false,
+                blocked: false,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -177,7 +180,8 @@ impl ModStore {
             .conn
             .query_row("SELECT game_id FROM mods WHERE id = ?1", [id], |row| row.get(0))
             .ok();
-        let Some(game) = game else {
+        // A mod of an instance not in use cannot be changed.
+        let Some(game) = game.filter(|key| !is_parked(key)) else {
             return Ok(None);
         };
         let game = GameId::new(game)?;

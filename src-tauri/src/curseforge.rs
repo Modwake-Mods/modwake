@@ -22,7 +22,7 @@ use crate::{
 pub(crate) const API: &str = "https://api.curseforge.com/v1";
 pub(crate) const PROVIDER: &str = "curseforge";
 /// CurseForge class id of Minecraft modpacks.
-const MODPACK_CLASS: u64 = 4471;
+pub(crate) const MODPACK_CLASS: u64 = 4471;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InstallLink {
@@ -61,6 +61,8 @@ pub(crate) struct Wrapped<T> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ModInfo {
+    #[serde(default)]
+    id: u64,
     #[serde(default)]
     name: String,
     #[serde(default)]
@@ -103,6 +105,12 @@ struct FileInfo {
     #[serde(default)]
     id: u64,
     #[serde(default)]
+    mod_id: u64,
+    #[serde(default)]
+    is_server_pack: Option<bool>,
+    #[serde(default)]
+    hashes: Vec<FileHash>,
+    #[serde(default)]
     display_name: String,
     #[serde(default)]
     file_name: String,
@@ -113,6 +121,13 @@ struct FileInfo {
     game_versions: Vec<String>,
     #[serde(default)]
     dependencies: Vec<FileDependency>,
+}
+
+#[derive(Deserialize)]
+struct FileHash {
+    value: String,
+    /// 1 is SHA-1, 2 is MD5.
+    algo: u8,
 }
 
 #[derive(Deserialize)]
@@ -184,6 +199,9 @@ struct Filters {
     loader: Option<String>,
     version: Option<String>,
     replace: Option<i64>,
+    /// Where a modpack goes: the instance in use, or a new one. `None`
+    /// follows the game's settings, for links from the website.
+    here: Option<bool>,
 }
 
 /// Downloads a project picked in Explore.
@@ -203,6 +221,7 @@ pub fn download(
         loader: request.loader.clone(),
         version: request.game_version.clone(),
         replace: request.replace,
+        here: Some(request.here),
     };
     downloads::spawn(state, job.clone(), move |state, job, dir| {
         run(state, &key, link, &filters, job, dir)
@@ -232,6 +251,31 @@ pub(crate) fn get<T: for<'de> Deserialize<'de>>(key: &str, url: &str) -> Command
         .build()
         .call()
         .map_err(|err| CommandError::Network(err.to_string()))?;
+    read(response)
+}
+
+/// Asks for many things at once.
+fn post<T: for<'de> Deserialize<'de>>(
+    key: &str,
+    url: &str,
+    body: &serde_json::Value,
+) -> CommandResult<T> {
+    let response = agent()
+        .post(url)
+        .header("User-Agent", USER_AGENT)
+        .header("Accept", "application/json")
+        .header("x-api-key", key)
+        .config()
+        .http_status_as_error(false)
+        .build()
+        .send_json(body)
+        .map_err(|err| CommandError::Network(err.to_string()))?;
+    read(response)
+}
+
+fn read<T: for<'de> Deserialize<'de>>(
+    response: ureq::http::Response<ureq::Body>,
+) -> CommandResult<T> {
     match response.status().as_u16() {
         200 => {}
         401 | 403 => {
@@ -410,6 +454,115 @@ fn newest_file(key: &str, addon: u64, wanted: &Wanted) -> CommandResult<Option<F
     Ok(None)
 }
 
+/// One file of a modpack, with what is known of its project.
+pub(crate) struct PackFile {
+    pub file_name: String,
+    /// `None` when the author only allows downloads from the website.
+    pub url: Option<String>,
+    pub sha1: Option<String>,
+    pub size: u64,
+    /// Folder of the game it goes to. `None` for kinds that have no place in
+    /// an instance, such as worlds.
+    pub folder: Option<&'static str>,
+    pub remote: RemoteSource,
+}
+
+/// How many projects or files are asked for at once.
+const BATCH: usize = 200;
+
+/// Folder of the game each kind of Minecraft project goes to.
+fn folder_of(class: Option<u64>, file_name: &str) -> Option<&'static str> {
+    if file_name.to_ascii_lowercase().ends_with(".jar") {
+        return Some("mods");
+    }
+    match class {
+        Some(6) => Some("mods"),
+        Some(12) => Some("resourcepacks"),
+        Some(6552) => Some("shaderpacks"),
+        _ => None,
+    }
+}
+
+/// Whether a file's address is one of CurseForge's file servers.
+fn is_file_server(url: &str) -> bool {
+    url.strip_prefix("https://")
+        .and_then(|rest| rest.split(['/', ':']).next())
+        .is_some_and(|host| host.ends_with(".forgecdn.net"))
+}
+
+/// Looks up the `(project, file)` pairs a modpack lists. Returns them with
+/// how many the site no longer has.
+pub(crate) fn pack_files(
+    state: &AppState,
+    wanted: &[(u64, u64)],
+) -> CommandResult<(Vec<PackFile>, usize)> {
+    let key = require_key(state)?;
+    let mut files: Vec<FileInfo> = Vec::new();
+    for chunk in wanted.chunks(BATCH) {
+        let ids: Vec<u64> = chunk.iter().map(|(_, file)| *file).collect();
+        let body = serde_json::json!({ "fileIds": ids });
+        files.extend(post::<Wrapped<Vec<FileInfo>>>(&key, &format!("{API}/mods/files"), &body)?.data);
+    }
+    let mut projects: std::collections::HashMap<u64, ModInfo> = Default::default();
+    for chunk in wanted.chunks(BATCH) {
+        let ids: Vec<u64> = chunk.iter().map(|(project, _)| *project).collect();
+        let body = serde_json::json!({ "modIds": ids });
+        let found = post::<Wrapped<Vec<ModInfo>>>(&key, &format!("{API}/mods"), &body)?.data;
+        projects.extend(found.into_iter().map(|info| (info.id, info)));
+    }
+    let mut out = Vec::new();
+    for (project, id) in wanted {
+        let Some(file) = files.iter().find(|f| f.id == *id && f.mod_id == *project) else {
+            continue;
+        };
+        let info = projects.get(project);
+        out.push(PackFile {
+            file_name: file.file_name.clone(),
+            url: file.download_url.clone().filter(|url| is_file_server(url)),
+            sha1: file
+                .hashes
+                .iter()
+                .find(|hash| hash.algo == 1)
+                .map(|hash| hash.value.to_ascii_lowercase()),
+            size: file.file_length.unwrap_or_default(),
+            folder: folder_of(info.and_then(|info| info.class_id), &file.file_name),
+            remote: RemoteSource {
+                provider: PROVIDER.into(),
+                project_id: project.to_string(),
+                slug: info.map(|info| info.slug.clone()).unwrap_or_default(),
+                version_id: id.to_string(),
+                version: file.display_name.clone(),
+                title: info.map_or_else(|| file.display_name.clone(), |info| info.name.clone()),
+                author: info
+                    .and_then(|info| info.authors.first())
+                    .map(|author| author.name.clone())
+                    .unwrap_or_default(),
+                description: info.map(|info| info.summary.clone()).unwrap_or_default(),
+                url: info
+                    .and_then(|info| info.links.as_ref())
+                    .and_then(|links| links.website_url.clone())
+                    .filter(|url| url.starts_with("https://"))
+                    .unwrap_or_else(|| format!("https://www.curseforge.com/projects/{project}")),
+                loader: None,
+                game_versions: file.game_versions.clone(),
+            },
+        });
+    }
+    let missing = wanted.len() - out.len();
+    Ok((out, missing))
+}
+
+/// The newest file of a modpack. A pack brings its own game version and
+/// loader, so the instance in use does not matter.
+fn newest_pack(key: &str, addon: u64) -> CommandResult<FileInfo> {
+    get::<Wrapped<Vec<FileInfo>>>(key, &format!("{API}/mods/{addon}/files?pageSize=50"))?
+        .data
+        .into_iter()
+        .filter(|file| file.is_server_pack != Some(true))
+        .max_by_key(|file| file.id)
+        .ok_or(CommandError::NoVersion)
+}
+
 fn run(
     state: &AppState,
     key: &str,
@@ -441,21 +594,37 @@ fn run(
     });
     let website =
         website.unwrap_or_else(|| format!("https://www.curseforge.com/projects/{}", link.addon_id));
-    if info.class_id == Some(MODPACK_CLASS) {
-        open_website(state, &website);
-        return Err(CommandError::Message(
-            "CurseForge modpacks are not supported yet. Modrinth modpacks (.mrpack) are.".into(),
-        ));
-    }
-
     let settings = state.settings().clone();
+    let modpack = info.class_id == Some(MODPACK_CLASS);
+    let target = settings.game(&game).modpack_target;
+    if modpack && filters.here.is_none() && target == modwake_storage::ModpackTarget::Ask {
+        // The window asks where it goes, then downloads it.
+        state.emit(
+            "modpack-target",
+            serde_json::json!({
+                "gameId": game,
+                "provider": PROVIDER,
+                "projectId": link.addon_id.to_string(),
+                "versionId": link.file_id.map(|id| id.to_string()),
+                "title": info.name,
+            }),
+        );
+        downloads::dismiss(state, job);
+        return Ok(());
+    }
+    let here = filters
+        .here
+        .unwrap_or(target == modwake_storage::ModpackTarget::Current);
     let wanted = Wanted::new(
         state,
         &plugin,
         filters.loader.as_deref(),
         filters.version.as_deref(),
     );
-    let replace = filters.replace.or_else(|| {
+    let replace = filters.replace.filter(|_| !modpack).or_else(|| {
+        if modpack {
+            return None;
+        }
         let entries = crate::service::refresh_mods(state, &game).ok()?;
         let project = link.addon_id.to_string();
         entries
@@ -472,6 +641,7 @@ fn run(
         Some(id) => {
             get::<Wrapped<FileInfo>>(key, &format!("{API}/mods/{}/files/{id}", link.addon_id))?.data
         }
+        None if modpack => newest_pack(key, link.addon_id)?,
         None => match newest_file(key, link.addon_id, &wanted)? {
             Some(file) => file,
             None => {
@@ -497,12 +667,7 @@ fn run(
 
     // CurseForge is Modwake's own integration: only its file servers, and
     // not when the user turned the network off for this game.
-    let host = download
-        .trim_start_matches("https://")
-        .split(['/', ':'])
-        .next()
-        .unwrap_or_default();
-    if !host.ends_with(".forgecdn.net") || !settings.permits(&game, "net") {
+    if !is_file_server(&download) || !settings.permits(&game, "net") {
         return Err(CommandError::Network(format!("refused url {download}")));
     }
     let name = modwake_install::sanitize_name(if file.file_name.is_empty() {
@@ -517,6 +682,10 @@ fn run(
     });
     let path = dir.join(&name);
     downloads::download(state, job, &download, &path)?;
+    // A modpack is a list of files to fetch, not a mod.
+    if modpack {
+        return crate::modpack::install_file(state, job, &game, &path, dir, here);
+    }
     downloads::update(state, job, |item| item.state = DownloadState::Installing);
 
     // CurseForge lists loaders among the game versions ("Forge", "1.20.1").
@@ -559,6 +728,18 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pack_files_go_to_their_folder() {
+        assert_eq!(folder_of(Some(6), "a.jar"), Some("mods"));
+        assert_eq!(folder_of(None, "a.JAR"), Some("mods"));
+        assert_eq!(folder_of(Some(12), "a.zip"), Some("resourcepacks"));
+        assert_eq!(folder_of(Some(6552), "a.zip"), Some("shaderpacks"));
+        assert_eq!(folder_of(Some(17), "world.zip"), None);
+        assert!(is_file_server("https://edge.forgecdn.net/files/1/2/a.jar"));
+        assert!(!is_file_server("https://edge.forgecdn.net.evil.com/a.jar"));
+        assert!(!is_file_server("http://edge.forgecdn.net/a.jar"));
+    }
 
     #[test]
     fn parses_install_links() {

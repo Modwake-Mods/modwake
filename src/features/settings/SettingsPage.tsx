@@ -249,6 +249,16 @@ function GeneralSettings() {
               onChange={(showSeparators) => update.mutate({ showSeparators })}
             />
           </Row>
+          <Row
+            title={t("Block unknown mods")}
+            hint={t("Files the game's plugin does not recognize stay off, in their own group.")}
+          >
+            <Switch
+              label={t("Block unknown mods")}
+              checked={settings.blockUnknownMods}
+              onChange={(blockUnknownMods) => update.mutate({ blockUnknownMods })}
+            />
+          </Row>
           <Row title={t("Delete mods permanently")} hint={t("Undo cannot bring back their files.")}>
             <Switch
               label={t("Delete mods permanently")}

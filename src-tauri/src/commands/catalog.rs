@@ -156,7 +156,15 @@ pub async fn catalog_updates(
     .await
 }
 
-/// Installs a Modrinth modpack (`.mrpack`) from disk into a new instance.
+/// Whether a file or folder is a modpack, by what is inside.
+#[tauri::command]
+pub async fn is_modpack(path: String) -> CommandResult<bool> {
+    tauri::async_runtime::spawn_blocking(move || crate::modpack::is_pack(path.as_ref()))
+        .await
+        .map_err(|err| crate::error::CommandError::Internal(err.to_string()))
+}
+
+/// Installs a Modrinth (`.mrpack`) or CurseForge modpack from disk.
 /// Returns the download id that shows its progress.
 #[tauri::command]
 pub async fn install_modpack(

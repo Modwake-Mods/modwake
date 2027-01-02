@@ -1,19 +1,30 @@
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{Arc, PoisonError, RwLock},
+};
 
 use modwake_core::GameId;
 
 const APP_DIR: &str = "Modwake";
-const DEFAULT_PROFILE: &str = "default";
+/// Library of games without instances, and of the default instance.
+pub const DEFAULT_LIBRARY: &str = "default";
 
 /// Layout of the per-user data directory.
 #[derive(Debug, Clone)]
 pub struct AppDirs {
     root: PathBuf,
+    /// The library in use of each game whose instances have their own. The
+    /// id is the instance's.
+    libraries: Arc<RwLock<HashMap<GameId, String>>>,
 }
 
 impl AppDirs {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            libraries: Arc::default(),
+        }
     }
 
     /// `%APPDATA%/Modwake` on Windows, the platform equivalent elsewhere.
@@ -61,16 +72,37 @@ impl AppDirs {
         self.root.join("modwake.db")
     }
 
-    /// Where the mods of one game are kept for the active profile.
-    pub fn profile_dir(&self, game: &GameId) -> PathBuf {
-        self.root
-            .join("profiles")
-            .join(DEFAULT_PROFILE)
-            .join(game.as_str())
+    /// The library in use of a game: the id of its instance.
+    pub fn library(&self, game: &GameId) -> String {
+        self.libraries
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(game)
+            .cloned()
+            .unwrap_or_else(|| DEFAULT_LIBRARY.to_owned())
     }
 
-    /// The mods library of a game. Profiles share it; they differ in which
-    /// mods are enabled and in what order.
+    /// Makes every path of the game point to the library of an instance.
+    pub fn set_library(&self, game: &GameId, id: &str) {
+        self.libraries
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(game.clone(), id.to_owned());
+    }
+
+    /// Where the mods of one instance of a game are kept, with everything
+    /// Modwake remembers about them.
+    pub fn library_dir(&self, game: &GameId, id: &str) -> PathBuf {
+        self.root.join("profiles").join(id).join(game.as_str())
+    }
+
+    /// The folder of the library in use.
+    pub fn profile_dir(&self, game: &GameId) -> PathBuf {
+        self.library_dir(game, &self.library(game))
+    }
+
+    /// The mods library of a game. Its profiles share it; they differ in
+    /// which mods are enabled and in what order.
     pub fn mods_dir(&self, game: &GameId) -> PathBuf {
         self.profile_dir(game).join("mods")
     }

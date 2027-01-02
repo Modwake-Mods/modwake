@@ -1,7 +1,8 @@
 //! Instances: copies of a game that mods can go to, such as the profiles of
 //! the launchers that run Minecraft. Only plugins that declare `[instances]`
-//! have them. Each instance keeps its own profile and its own deployment, so
-//! switching instances never touches the mods of the others.
+//! have them. Each instance has its own library: its mods, profiles,
+//! separators, deployment and restore points. Switching instances never
+//! touches the mods of the others.
 
 use std::{
     fs,
@@ -10,18 +11,21 @@ use std::{
 
 use modwake_core::{GameId, InstanceInfo};
 use modwake_plugin::{InstanceFormat, InstanceSource, Plugin};
-use modwake_storage::{ActiveInstance, CustomInstance, InstanceDetails, Settings};
+use modwake_storage::{
+    parked_key, ActiveInstance, CustomInstance, InstanceDetails, Settings, Snapshot,
+    DEFAULT_LIBRARY,
+};
 use serde_json::Value;
 
 use crate::{
     error::{CommandError, CommandResult},
     library::{self, PathVars},
-    loadorder, service,
+    loadorder, separators, service,
     state::{lock, AppState},
 };
 
 /// Id of the folder the plugin finds by itself.
-pub const DEFAULT_ID: &str = "default";
+pub const DEFAULT_ID: &str = DEFAULT_LIBRARY;
 const MAX_FILE: u64 = 4 * 1024 * 1024;
 const MAX_FIELD: usize = 200;
 
@@ -57,9 +61,9 @@ pub fn id_for(path: &Path) -> String {
     format!("i{hash:016x}")
 }
 
-/// Key under which the deployment of an instance not in use is kept.
-pub fn parked_key(game: &GameId, id: &str) -> String {
-    format!("{game}@{id}")
+/// Whether an id can name the folder of a library.
+fn is_safe_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
 pub fn active_id(settings: &Settings, game: &GameId) -> String {
@@ -583,15 +587,39 @@ fn unknown() -> CommandError {
     )
 }
 
-/// Starts using another instance. The current one keeps its deployed mods
-/// and its profile; the new one gets back its own, or a new profile with
-/// every mod off the first time.
+/// Fails while something is being downloaded for the game: it would end up
+/// in another instance than the one it was meant for.
+pub fn ensure_no_downloads(state: &AppState, game: &GameId) -> CommandResult<()> {
+    let running = lock(&state.downloads)
+        .iter()
+        .any(|item| &item.game_id == game && !item.state.finished());
+    if running {
+        return Err(CommandError::Message(
+            "Wait for this game's downloads to finish, or cancel them, before changing instance."
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Starts using another instance, at the user's request.
 pub fn switch(state: &AppState, game: &GameId, id: &str) -> CommandResult<()> {
+    if active_id(&state.settings(), game) == id {
+        return Ok(());
+    }
+    ensure_no_downloads(state, game)?;
+    switch_now(state, game, id)
+}
+
+/// Starts using another instance. The current one keeps its deployed mods
+/// and everything in its library; the new one gets back its own.
+pub fn switch_now(state: &AppState, game: &GameId, id: &str) -> CommandResult<()> {
     let plugin = state.plugin(game)?;
     let settings = state.settings().clone();
     let target = list(&plugin, &settings)
         .into_iter()
         .find(|instance| instance.info.id == id)
+        .filter(|_| is_safe_id(id))
         .ok_or_else(unknown)?;
     if !target.info.exists {
         return Err(CommandError::Message(format!(
@@ -608,75 +636,61 @@ pub fn switch(state: &AppState, game: &GameId, id: &str) -> CommandResult<()> {
         return Err(CommandError::Deploying);
     }
 
-    service::record(
-        state,
-        game,
-        &format!("Before switching to {}", target.info.name),
-    )?;
-    {
-        // The links of the current instance stay where they are, recorded
-        // aside; the new instance picks up its own records.
-        let _guard = lock(&state.deploy_lock);
-        let mut mods = state.mods();
-        let records = mods.deployed(game)?;
-        mods.set_deployed_key(&parked_key(game, &current_id), &records)?;
-        let next = mods.deployed_key(&parked_key(game, id))?;
-        mods.set_deployed(game, &next)?;
-        mods.set_deployed_key(&parked_key(game, id), &[])?;
-    }
-
     let active_profile = library::active_profile(&settings, &plugin);
     let current = service::current_snapshot(state, game)?;
     state.mods().save_profile(game, &active_profile, &current)?;
 
-    let saved = settings.game(game).instance_profiles.get(id).cloned();
-    let saved = match saved {
-        Some(name) if state.mods().profile(game, &name)?.is_some() => Some(name),
-        _ => None,
-    };
-    let profile = match saved {
-        Some(name) => name,
-        None => {
-            let name = service::free_profile_name(state, game, &target.info.name)?;
-            let mut fresh = current.clone();
-            for item in &mut fresh.mods {
-                item.enabled = false;
-            }
-            fresh.plugins = None;
-            fresh.trash.clear();
-            state.mods().save_profile(game, &name, &fresh)?;
-            name
-        }
-    };
-    let snapshot = state
-        .mods()
-        .profile(game, &profile)?
-        .ok_or_else(|| CommandError::UnknownProfile(profile.clone()))?;
-    state.mods().apply_state(game, &snapshot.mods)?;
-    if let Some(text) = &snapshot.plugins {
-        let _ = loadorder::write_text(state, game, text);
-    }
-
-    {
+    let profile = {
+        // No deployment may see the mods of one instance with the folder of
+        // the other.
+        let _guard = lock(&state.deploy_lock);
+        use_library(state, game, id)?;
         let mut settings = state.settings();
+        let before = settings.game(game);
         let entry = settings.game_mut(game);
-        entry.instance_profiles.insert(current_id, active_profile);
         entry
             .instance_profiles
-            .insert(id.to_owned(), profile.clone());
-        entry.active_profile = Some(profile);
+            .insert(current_id.clone(), active_profile);
+        entry.active_profile = entry.instance_profiles.get(id).cloned();
         entry.instance = (id != DEFAULT_ID).then(|| ActiveInstance {
             id: id.to_owned(),
             path: target.info.path.clone(),
             launch: target.launch.clone(),
             folder: target.folder.clone(),
         });
-        state.persist_settings(&settings)?;
+        if let Err(err) = state.persist_settings(&settings) {
+            *settings.game_mut(game) = before;
+            drop(settings);
+            use_library(state, game, &current_id)?;
+            return Err(err);
+        }
+        library::active_profile(&settings, &plugin)
+    };
+    lock(&state.updates).remove(game);
+    // The plugin list may be a file outside the instance, shared by all.
+    let saved = state.mods().profile(game, &profile)?;
+    if let Some(text) = saved.and_then(|snapshot| snapshot.plugins) {
+        let _ = loadorder::write_text(state, game, &text);
     }
     service::request_deploy(state, game);
+    announce(state, game);
+    Ok(())
+}
+
+/// Points the stored rows and the folders of a game to one library, both at
+/// once for anyone who holds the store.
+fn use_library(state: &AppState, game: &GameId, id: &str) -> CommandResult<()> {
+    let mut mods = state.mods();
+    mods.switch_library(game, id)?;
+    state.dirs.set_library(game, id);
+    Ok(())
+}
+
+/// Tells the window that the game now shows other mods.
+fn announce(state: &AppState, game: &GameId) {
     state.emit("games-changed", game.clone());
     state.emit("mods-changed", game.clone());
-    Ok(())
+    state.emit("separators-changed", game.clone());
 }
 
 /// Reads what a launcher file inside `dir` says about it, trying each
@@ -820,7 +834,8 @@ pub fn create(
     Ok(custom)
 }
 
-/// Removes every link Modwake made in an instance kept aside.
+/// Removes every link Modwake made in an instance not in use. Fails when a
+/// file is in use, since nothing would remember that it is Modwake's.
 fn undeploy_parked(state: &AppState, game: &GameId, id: &str, dir: &Path) -> CommandResult<()> {
     let plugin = state.plugin(game)?;
     let key = parked_key(game, id);
@@ -833,11 +848,16 @@ fn undeploy_parked(state: &AppState, game: &GameId, id: &str, dir: &Path) -> Com
     let empty = modwake_install::plan(dir, plugin.manifest.mods.layout, &[])?;
     let (records, _) = modwake_install::apply(link_mode, &previous, &empty, dir);
     state.mods().set_deployed_key(&key, &records)?;
+    if !records.is_empty() {
+        return Err(CommandError::Message(
+            "Some files of this instance are in use. Close the game and try again.".into(),
+        ));
+    }
     Ok(())
 }
 
-/// Forgets a folder the user added. Its links are removed first; the files
-/// the user put there stay.
+/// Removes an instance the user added, with every mod in it. The files that
+/// are not mods, such as worlds, stay in its folder.
 pub fn remove(state: &AppState, game: &GameId, id: &str) -> CommandResult<()> {
     let settings = state.settings().clone();
     let custom = settings
@@ -845,20 +865,329 @@ pub fn remove(state: &AppState, game: &GameId, id: &str) -> CommandResult<()> {
         .custom_instances
         .into_iter()
         .find(|custom| custom.id == id)
+        .filter(|_| id != DEFAULT_ID && is_safe_id(id))
         .ok_or_else(|| CommandError::Message("Only folders you added can be removed.".into()))?;
     if active_id(&settings, game) == id {
         switch(state, game, DEFAULT_ID)?;
         state.wait_deployed(game, std::time::Duration::from_secs(120));
     }
-    undeploy_parked(state, game, id, Path::new(&custom.path))?;
-    let mut settings = state.settings();
-    let entry = settings.game_mut(game);
-    entry.custom_instances.retain(|existing| existing.id != id);
-    entry.instance_profiles.remove(id);
-    state.persist_settings(&settings)?;
-    drop(settings);
+    let dir = PathBuf::from(&custom.path);
+    undeploy_parked(state, game, id, &dir)?;
+    {
+        let mut settings = state.settings();
+        let entry = settings.game_mut(game);
+        entry.custom_instances.retain(|existing| existing.id != id);
+        entry.instance_profiles.remove(id);
+        state.persist_settings(&settings)?;
+    }
+    state.mods().delete_library(&parked_key(game, id))?;
+    delete_library_dir(state, game, id)?;
+    // The folder Modwake made for it, once nothing is left inside.
+    let own = state.dirs.root().join("instances").join(game.as_str());
+    if custom.managed_by_modwake && dir.starts_with(&own) && dir != own {
+        remove_empty_dirs(&dir);
+    }
     state.emit("games-changed", game.clone());
     Ok(())
+}
+
+fn delete_library_dir(state: &AppState, game: &GameId, id: &str) -> CommandResult<()> {
+    let library = state.dirs.library_dir(game, id);
+    if library.is_dir() {
+        fs::remove_dir_all(&library)?;
+    }
+    if let Some(parent) = library.parent() {
+        // Only goes when no other game has a library under the same id.
+        let _ = fs::remove_dir(parent);
+    }
+    Ok(())
+}
+
+/// Deletes the folders inside `dir`, and `dir` itself, that hold no files.
+fn remove_empty_dirs(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            remove_empty_dirs(&entry.path());
+        }
+    }
+    let _ = fs::remove_dir(dir);
+}
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let dest = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_tree(&entry.path(), &dest)?;
+        } else if kind.is_file() {
+            fs::copy(entry.path(), dest)?;
+        }
+    }
+    Ok(())
+}
+
+/// Copies one mod to another library, with the archive kept to reinstall it.
+/// The files are real copies: a change in one instance never reaches another.
+fn copy_mod(from: &Path, to: &Path, folder: &str) -> CommandResult<()> {
+    let source = library::confined(&from.join("mods"), folder)?;
+    let dest = library::confined(&to.join("mods"), folder)?;
+    copy_tree(&source, &dest)?;
+    let mut details = library::read_source(&dest);
+    let Some(archive) = details.archive.take().map(PathBuf::from) else {
+        return Ok(());
+    };
+    if let (true, Some(name)) = (archive.is_file(), archive.file_name()) {
+        let kept = to.join("archives").join(name);
+        fs::create_dir_all(to.join("archives"))?;
+        // An archive never changes, so a link to it is enough.
+        if !kept.exists() && fs::hard_link(&archive, &kept).is_err() {
+            fs::copy(&archive, &kept)?;
+        }
+        details.archive = Some(kept.to_string_lossy().into_owned());
+    }
+    library::write_source(&dest, &details)
+}
+
+/// Makes a new instance with a copy of the mods of another: the same ones
+/// on, in the same order, with their separators and profiles. Worlds and
+/// other files of the instance's folder are not copied.
+pub fn duplicate(
+    state: &AppState,
+    game: &GameId,
+    id: &str,
+    name: &str,
+) -> CommandResult<CustomInstance> {
+    let plugin = state.plugin(game)?;
+    let settings = state.settings().clone();
+    let source = list(&plugin, &settings)
+        .into_iter()
+        .find(|instance| instance.info.id == id)
+        .filter(|_| is_safe_id(id))
+        .ok_or_else(unknown)?
+        .info;
+    if name.trim().is_empty() {
+        return Err(CommandError::Message("Give the instance a name.".into()));
+    }
+    let in_use = active_id(&settings, game) == id;
+    let (key, profile) = if in_use {
+        ensure_no_downloads(state, game)?;
+        state.wait_deployed(game, std::time::Duration::from_secs(30));
+        let profile = library::active_profile(&settings, &plugin);
+        let snapshot = service::current_snapshot(state, game)?;
+        state.mods().save_profile(game, &profile, &snapshot)?;
+        (game.to_string(), Some(profile))
+    } else {
+        let profile = settings.game(game).instance_profiles.get(id).cloned();
+        (parked_key(game, id), profile)
+    };
+
+    let created = create(
+        state,
+        game,
+        name,
+        source.version.clone(),
+        source.loader.clone(),
+        source.loader_version.clone(),
+    )?;
+    let from = state.dirs.library_dir(game, id);
+    let to = state.dirs.library_dir(game, &created.id);
+    let copied = copy_library(&from, &to).and_then(|()| {
+        let target = parked_key(game, &created.id);
+        let mut mods = state.mods();
+        mods.copy_mods(&key, &target, None)?;
+        mods.copy_profiles(&key, &target)?;
+        drop(mods);
+        let mut settings = state.settings();
+        if let Some(profile) = profile {
+            settings
+                .game_mut(game)
+                .instance_profiles
+                .insert(created.id.clone(), profile);
+        }
+        state.persist_settings(&settings)
+    });
+    if let Err(err) = copied {
+        // Nothing half made is left behind.
+        if let Err(cleanup) = remove(state, game, &created.id) {
+            state.log(&format!("instance {} was not cleaned up: {cleanup}", created.id));
+        }
+        return Err(err);
+    }
+    state.emit("games-changed", game.clone());
+    Ok(created)
+}
+
+fn copy_library(from: &Path, to: &Path) -> CommandResult<()> {
+    let Ok(entries) = fs::read_dir(from.join("mods")) else {
+        return Ok(());
+    };
+    for entry in entries.flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            copy_mod(from, to, &entry.file_name().to_string_lossy())?;
+        }
+    }
+    let layout = from.join(separators::FILE);
+    if layout.is_file() {
+        fs::create_dir_all(to)?;
+        fs::copy(layout, to.join(separators::FILE))?;
+    }
+    Ok(())
+}
+
+/// Points every game to the library of the instance in use. Run once at
+/// startup, before anything reads the mods. Instances of older versions
+/// shared one library: each gets a copy of the mods it had enabled.
+pub fn prepare(state: &AppState) {
+    let games = state.settings().games.clone();
+    for (game, entry) in games {
+        let wanted = active_id(&state.settings(), &game);
+        let known = match state.mods().library(&game) {
+            Ok(known) => known,
+            Err(err) => {
+                state.log(&format!("library of {game}: {err}"));
+                continue;
+            }
+        };
+        let result = match known {
+            Some(_) => use_library(state, &game, &wanted),
+            None if entry.instance.is_none() && entry.instance_profiles.is_empty() => Ok(()),
+            None => split_library(state, &game, &wanted),
+        };
+        if let Err(err) = result {
+            state.log(&format!("the instances of {game} could not be separated: {err}"));
+        }
+    }
+}
+
+/// Gives each instance that shared the library its own copy of the mods it
+/// had enabled. The default instance keeps all of them.
+fn split_library(state: &AppState, game: &GameId, active: &str) -> CommandResult<()> {
+    let settings = state.settings().game(game);
+    let shared = state.dirs.library_dir(game, DEFAULT_ID);
+    let active_profile = settings
+        .active_profile
+        .clone()
+        .unwrap_or_else(|| library::DEFAULT_PROFILE.to_owned());
+    let current = match service::current_snapshot(state, game) {
+        Ok(snapshot) => snapshot,
+        Err(_) => state.mods().snapshot(game)?,
+    };
+    let saved = |id: &str| -> CommandResult<(String, Snapshot)> {
+        if id == active {
+            return Ok((active_profile.clone(), current.clone()));
+        }
+        let name = settings
+            .instance_profiles
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| library::DEFAULT_PROFILE.to_owned());
+        let snapshot = state.mods().profile(game, &name)?.unwrap_or_default();
+        Ok((name, snapshot))
+    };
+
+    let mut ids: Vec<String> = settings.instance_profiles.keys().cloned().collect();
+    if !ids.iter().any(|id| id == active) {
+        ids.push(active.to_owned());
+    }
+    ids.retain(|id| id != DEFAULT_ID && is_safe_id(id));
+
+    // The slow part first: nothing changes until every copy is made.
+    let mut plans: Vec<(String, String, Snapshot)> = Vec::new();
+    for id in &ids {
+        let (name, mut snapshot) = saved(id)?;
+        let library = state.dirs.library_dir(game, id);
+        if library.is_dir() {
+            // Left by a separation that did not finish.
+            fs::remove_dir_all(&library)?;
+        }
+        snapshot
+            .mods
+            .retain(|item| item.enabled && shared.join("mods").join(&item.folder).is_dir());
+        snapshot.trash.clear();
+        for item in &snapshot.mods {
+            copy_mod(&shared, &library, &item.folder)?;
+        }
+        separators::copy_for(&shared, &library, &snapshot.mods)?;
+        let answers = shared.join("existing-files.json");
+        if answers.is_file() {
+            fs::create_dir_all(&library)?;
+            fs::copy(&answers, library.join("existing-files.json"))?;
+        }
+        plans.push((id.clone(), name, snapshot));
+    }
+
+    let (default_profile, default_state) = saved(DEFAULT_ID)?;
+    let mut profiles = std::collections::BTreeMap::new();
+    let mut mods = state.mods();
+    for (id, name, snapshot) in &plans {
+        let key = parked_key(game, id);
+        mods.copy_mods(game.as_str(), &key, Some(&snapshot.mods))?;
+        let own = own_profile_name(state, game, &settings.custom_instances, name);
+        mods.save_profile_key(&key, &own, snapshot)?;
+        if *name != default_profile {
+            mods.delete_profile(game, name)?;
+        }
+        profiles.insert(id.clone(), own);
+    }
+    if active != DEFAULT_ID {
+        // The rows in use were those of the active instance.
+        let records = mods.deployed(game)?;
+        let parked = mods.deployed_key(&parked_key(game, DEFAULT_ID))?;
+        mods.set_deployed(game, &parked)?;
+        mods.set_deployed_key(&parked_key(game, DEFAULT_ID), &[])?;
+        mods.set_deployed_key(&parked_key(game, active), &records)?;
+        mods.apply_state(game, &default_state.mods)?;
+    }
+    let mut own = own_profile_name(state, game, &settings.custom_instances, &default_profile);
+    if own != default_profile {
+        if mods.profile(game, &own)?.is_some() {
+            own.clone_from(&default_profile);
+        } else {
+            mods.rename_profile(game, &default_profile, &own)?;
+        }
+    }
+    profiles.insert(DEFAULT_ID.to_owned(), own);
+    drop(mods);
+    use_library(state, game, active)?;
+
+    let mut settings = state.settings();
+    let entry = settings.game_mut(game);
+    entry.active_profile = profiles.get(active).cloned();
+    entry.instance_profiles = profiles;
+    state.persist_settings(&settings)?;
+    drop(settings);
+    service::request_deploy(state, game);
+    Ok(())
+}
+
+/// Older versions named a profile after each instance. Now that instances
+/// have profiles of their own, that one is simply the default.
+fn own_profile_name(
+    state: &AppState,
+    game: &GameId,
+    custom: &[CustomInstance],
+    name: &str,
+) -> String {
+    let base = name
+        .strip_suffix(')')
+        .and_then(|rest| rest.rsplit_once(" ("))
+        .filter(|(_, count)| count.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(name, |(base, _)| base);
+    let section = state
+        .plugin(game)
+        .ok()
+        .and_then(|plugin| plugin.manifest.instances.clone())
+        .and_then(|section| section.default_name);
+    if section.as_deref() == Some(base) || custom.iter().any(|instance| instance.name == base) {
+        library::DEFAULT_PROFILE.to_owned()
+    } else {
+        name.to_owned()
+    }
 }
 
 /// Renames an instance the user added.
@@ -914,6 +1243,67 @@ mod tests {
             id_for(Path::new("c:\\games\\mc"))
         );
         assert_ne!(id_for(Path::new("C:/a")), id_for(Path::new("C:/b")));
+    }
+
+    #[test]
+    fn a_shared_library_is_split_by_what_each_instance_had_on() {
+        let root = tempfile::tempdir().unwrap();
+        let dirs = modwake_storage::AppDirs::new(root.path());
+        let game = GameId::new("demo").unwrap();
+        let mods_dir = dirs.mods_dir(&game);
+        for name in ["a", "b", "c"] {
+            fs::create_dir_all(mods_dir.join(name)).unwrap();
+            fs::write(mods_dir.join(name).join("file.txt"), name).unwrap();
+        }
+        let state = AppState::load(dirs).unwrap();
+        let scanned: Vec<_> = ["a", "b", "c"]
+            .iter()
+            .map(|name| modwake_storage::ScannedMod {
+                folder: (*name).into(),
+                size_bytes: 1,
+                metadata: Default::default(),
+            })
+            .collect();
+        let rows = state.mods().sync(&game, &scanned).unwrap();
+        // The default instance had "a" on; "i1", in use, has "b".
+        state.mods().set_enabled(rows[0].id, true).unwrap();
+        let left = state.mods().snapshot(&game).unwrap();
+        state.mods().save_profile(&game, "Main", &left).unwrap();
+        state.mods().set_enabled(rows[0].id, false).unwrap();
+        state.mods().set_enabled(rows[1].id, true).unwrap();
+        {
+            let mut settings = state.settings();
+            let entry = settings.game_mut(&game);
+            entry.instance = Some(ActiveInstance { id: "i1".into(), ..Default::default() });
+            entry.active_profile = Some("Other".into());
+            entry.instance_profiles.insert(DEFAULT_ID.into(), "Main".into());
+        }
+
+        prepare(&state);
+        let shown = |state: &AppState| -> Vec<(String, bool)> {
+            state
+                .mods()
+                .list(&game)
+                .unwrap()
+                .into_iter()
+                .map(|entry| (entry.folder, entry.enabled))
+                .collect()
+        };
+        assert_eq!(shown(&state), [("b".to_owned(), true)]);
+        let own = state.dirs.mods_dir(&game);
+        assert_ne!(own, mods_dir);
+        assert_eq!(fs::read_to_string(own.join("b/file.txt")).unwrap(), "b");
+        assert!(!own.join("a").exists());
+
+        use_library(&state, &game, DEFAULT_ID).unwrap();
+        assert_eq!(state.dirs.mods_dir(&game), mods_dir);
+        assert_eq!(
+            shown(&state),
+            [("a".to_owned(), true), ("b".to_owned(), false), ("c".to_owned(), false)]
+        );
+        // Changing one copy leaves the other alone.
+        fs::write(mods_dir.join("b/file.txt"), "changed").unwrap();
+        assert_eq!(fs::read_to_string(own.join("b/file.txt")).unwrap(), "b");
     }
 
     #[test]

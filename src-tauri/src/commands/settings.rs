@@ -5,6 +5,28 @@ use tauri::State;
 
 use crate::{error::CommandResult, service, state::AppState};
 
+/// Shows the main window, maximized. It starts hidden so the user never sees
+/// it empty. Does nothing once it is on screen.
+pub fn reveal(app: &tauri::AppHandle) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri::Manager;
+    static SHOWN: AtomicBool = AtomicBool::new(false);
+    if SHOWN.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.maximize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// The interface is ready to be seen.
+#[tauri::command]
+pub fn show_window(app: tauri::AppHandle) {
+    reveal(&app);
+}
+
 #[tauri::command]
 pub async fn get_settings(state: State<'_, Arc<AppState>>) -> CommandResult<Settings> {
     Ok(state.settings().clone())
@@ -17,13 +39,14 @@ pub async fn save_settings(
     state: State<'_, Arc<AppState>>,
     settings: Settings,
 ) -> CommandResult<()> {
-    let (turned_on, links) = {
+    let (rules, turned_on, links) = {
         let mut current = state.settings();
         let mut next = settings;
         next.game_paths = current.game_paths.clone();
         next.games = current.games.clone();
         state.persist_settings(&next)?;
-        let turned_on = next.auto_deploy && !current.auto_deploy;
+        let rules = next.block_unknown_mods != current.block_unknown_mods;
+        let turned_on = next.auto_deploy && (!current.auto_deploy || rules);
         let links = [
             (
                 "nxm",
@@ -42,8 +65,14 @@ pub async fn save_settings(
             ),
         ];
         *current = next;
-        (turned_on, links)
+        (rules, turned_on, links)
     };
+    if rules {
+        // Which mods can be turned on changed.
+        for plugin in state.plugins() {
+            state.emit("mods-changed", plugin.manifest.game.id.clone());
+        }
+    }
     for (scheme, changed, on) in links {
         if !changed {
             continue;

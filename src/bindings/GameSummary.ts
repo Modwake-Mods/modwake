@@ -30,7 +30,11 @@ hasTools: boolean,
 /**
  * The plugin declares online sources, so the Explore tab is shown.
  */
-hasSources: boolean, activeProfile: string, media: GameMedia, 
+hasSources: boolean, 
+/**
+ * Ids of the sites Explore can show for this game.
+ */
+catalogs: Array<string>, activeProfile: string, media: GameMedia, 
 /**
  * Tools the game needs are being downloaded; changes wait until they are in.
  */

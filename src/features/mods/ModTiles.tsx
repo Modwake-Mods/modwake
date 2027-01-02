@@ -141,7 +141,7 @@ const Tile = memo(function Tile({
           label={t("Enable {name}", { name: mod.name })}
           checked={mod.enabled}
           onChange={(enabled) => onToggle(mod, enabled)}
-          disabled={locked}
+          disabled={locked || mod.blocked}
         />
       </div>
     </li>

@@ -5,6 +5,7 @@ import {
   Boxes,
   Check,
   ChevronDown,
+  Copy,
   FolderOpen,
   FolderPlus,
   Pencil,
@@ -28,7 +29,6 @@ import {
   Dialog,
   Menu,
   MenuItem,
-  MenuLabel,
   MenuSeparator,
   PromptDialog,
   Select,
@@ -65,8 +65,8 @@ export function instanceDetails(instance: InstanceInfo): string {
 
 /**
  * Picks the instance of a game that uses instance folders (Minecraft
- * launchers make one folder per modpack). Each instance keeps its own mods
- * profile; switching moves the deployed mods from one folder to the other.
+ * launchers make one folder per modpack). Each instance has its own mods and
+ * profiles; switching shows those of the other one.
  */
 export function InstanceMenu({ game, disabled }: { game: GameSummary; disabled: boolean }) {
   const client = useQueryClient();
@@ -102,9 +102,6 @@ export function InstanceMenu({ game, disabled }: { game: GameSummary; disabled: 
     }
     run.mutate(() => ipc.switchInstance(game.id, instance.id));
   };
-
-  const custom = instances.filter((instance) => instance.origin === "custom");
-  const detected = instances.filter((instance) => instance.origin !== "custom");
 
   const row = (instance: InstanceInfo) => (
     <MenuItem
@@ -158,15 +155,7 @@ export function InstanceMenu({ game, disabled }: { game: GameSummary; disabled: 
           </button>
         }
       >
-        {detected.length > 0 && <MenuLabel>{t("Found on this PC")}</MenuLabel>}
-        {detected.map(row)}
-        {custom.length > 0 && (
-          <>
-            <MenuSeparator />
-            <MenuLabel>{t("Added by you")}</MenuLabel>
-            {custom.map(row)}
-          </>
-        )}
+        {instances.map(row)}
         <MenuSeparator />
         <MenuItem icon={<Settings2 className="size-4" />} onSelect={() => setManaging(true)}>
           {t("Manage instances…")}
@@ -221,6 +210,7 @@ function ManageInstancesDialog({
   const confirm = useConfirm();
   const [editing, setEditing] = useState<InstanceInfo | null>(null);
   const [creating, setCreating] = useState(false);
+  const [copying, setCopying] = useState<InstanceInfo | null>(null);
   const [loaderFor, setLoaderFor] = useState<LoaderTarget | null>(null);
 
   const removeLoader = async (instance: InstanceInfo) => {
@@ -245,7 +235,9 @@ function ManageInstancesDialog({
   const remove = async (instance: InstanceInfo) => {
     const ok = await confirm({
       title: t("Remove {name}?", { name: instance.name }),
-      message: t("The folder and your mods library stay."),
+      message: t(
+        "All the mods of this instance are deleted too, and this cannot be undone. Other files in its folder, such as worlds, stay.",
+      ),
       tone: "danger",
       confirm: t("Remove"),
     });
@@ -255,7 +247,7 @@ function ManageInstancesDialog({
   return (
     <>
       <Dialog
-        open={shown && editing === null && !creating && loaderFor === null}
+        open={shown && editing === null && !creating && copying === null && loaderFor === null}
         title={t("Instances")}
         size="lg"
         onClose={onClose}
@@ -346,6 +338,13 @@ function ManageInstancesDialog({
                       <Unplug className="size-4" />
                     </ManageAction>
                   )}
+                  <ManageAction
+                    label={t("Duplicate")}
+                    disabled={!instance.exists || busy}
+                    onClick={() => setCopying(instance)}
+                  >
+                    <Copy className="size-4" />
+                  </ManageAction>
                   <ManageAction label={t("Edit")} onClick={() => setEditing(instance)}>
                     <Pencil className="size-4" />
                   </ManageAction>
@@ -395,6 +394,26 @@ function ManageInstancesDialog({
       {loaderFor && (
         <LoaderDialog game={game} target={loaderFor} onClose={() => setLoaderFor(null)} />
       )}
+      <PromptDialog
+        open={copying !== null}
+        title={t("Duplicate {name} with its mods", { name: copying?.name ?? "" })}
+        label={t("Name")}
+        initial={copying ? t("{name} copy", { name: copying.name }) : ""}
+        confirm={t("Duplicate")}
+        onClose={() => setCopying(null)}
+        onSubmit={(name) => {
+          const source = copying;
+          setCopying(null);
+          if (!source) return;
+          run(async () => {
+            await ipc.duplicateInstance(game.id, source.id, name);
+            toast.push(
+              "success",
+              t("{name} is ready, with its own copy of the mods. Worlds are not copied.", { name }),
+            );
+          });
+        }}
+      />
       <PromptDialog
         open={creating}
         title={t("New empty instance")}

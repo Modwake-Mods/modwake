@@ -120,7 +120,7 @@ const Card = memo(function Card({
             label={t("Enable {name}", { name: mod.name })}
             checked={mod.enabled}
             onChange={(enabled) => onToggle(mod, enabled)}
-            disabled={locked}
+            disabled={locked || mod.blocked}
           />
         </span>
       </div>

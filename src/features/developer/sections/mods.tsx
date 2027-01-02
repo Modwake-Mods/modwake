@@ -1,6 +1,7 @@
 import { AlertTriangle, Boxes, GitFork, Package } from "lucide-react";
 
 import {
+  Check,
   CheckRow,
   Choice,
   Chips,
@@ -109,6 +110,13 @@ export function ModsSection() {
               label="Never import"
               placeholder="workshop-*"
               hint="Names in the mods folder that Scan for existing mods skips."
+            />
+          </div>
+          <div className="md:col-span-full">
+            <Check
+              path={["mods", "accept_any"]}
+              label="Accept any file"
+              hint="For games whose mods can be anything. Nothing is marked as an unknown mod."
             />
           </div>
         </Grid>

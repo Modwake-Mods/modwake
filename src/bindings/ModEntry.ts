@@ -21,4 +21,12 @@ origin: ModOrigin | null,
 /**
  * A newer version found online.
  */
-update: ModUpdate | null, };
+update: ModUpdate | null, 
+/**
+ * The game's plugin does not recognise what is inside.
+ */
+unknown: boolean, 
+/**
+ * It cannot be turned on: it is unknown and the user does not allow those.
+ */
+blocked: boolean, };

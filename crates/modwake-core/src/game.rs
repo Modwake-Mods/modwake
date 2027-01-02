@@ -80,6 +80,8 @@ pub struct GameSummary {
     pub has_tools: bool,
     /// The plugin declares online sources, so the Explore tab is shown.
     pub has_sources: bool,
+    /// Ids of the sites Explore can show for this game.
+    pub catalogs: Vec<String>,
     pub active_profile: String,
     pub media: GameMedia,
     /// Tools the game needs are being downloaded; changes wait until they are in.

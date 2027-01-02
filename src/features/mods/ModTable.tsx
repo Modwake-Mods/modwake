@@ -158,7 +158,7 @@ const Row = memo(function Row({
         label={t("Enable {name}", { name: mod.name })}
         checked={mod.enabled}
         onChange={(enabled) => onToggle(mod, enabled)}
-        disabled={locked}
+        disabled={locked || mod.blocked}
       />
       <ConflictMark badge={badge} />
       <div className="flex min-w-0 items-center gap-3">

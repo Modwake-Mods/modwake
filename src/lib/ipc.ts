@@ -302,12 +302,19 @@ export const ipc = {
   listRestorePoints: (gameId: GameId) => invoke<RestorePoint[]>("list_restore_points", { gameId }),
   restorePoint: (id: number) => invoke<DeployReport>("restore_point", { id }),
 
+  /** Whether a file or folder is a Modrinth or CurseForge modpack, by its contents. */
+  isModpack: (path: string) => invoke<boolean>("is_modpack", { path }),
+  /** Shows the main window, which starts hidden. */
+  showWindow: () => invoke<void>("show_window"),
   listInstances: (gameId: GameId) => invoke<InstanceInfo[]>("list_instances", { gameId }),
   switchInstance: (gameId: GameId, id: string) => invoke<void>("switch_instance", { gameId, id }),
   addInstance: (gameId: GameId, path: string, name: string | null) =>
     invoke<InstanceInfo>("add_instance", { gameId, path, name }),
   createInstance: (gameId: GameId, name: string, version: string | null, loader: string | null) =>
     invoke<string>("create_instance", { gameId, name, version, loader }),
+  /** Copies an instance with its mods and profiles. */
+  duplicateInstance: (gameId: GameId, id: string, name: string) =>
+    invoke<void>("duplicate_instance", { gameId, id, name }),
   removeInstance: (gameId: GameId, id: string) => invoke<void>("remove_instance", { gameId, id }),
   renameInstance: (gameId: GameId, id: string, name: string) =>
     invoke<void>("rename_instance", { gameId, id, name }),

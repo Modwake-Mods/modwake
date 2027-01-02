@@ -38,19 +38,29 @@ pub fn refresh_mods(state: &AppState, game: &GameId) -> CommandResult<Vec<ModEnt
             settings.denied(game),
         )
     };
-    let profile_dir = state.dirs.profile_dir(game);
-    let mods_dir = state.dirs.mods_dir(game);
-
-    let scanned = library::scan_mods(plugin, &game_dir, &profile_dir, &mods_dir, &denied);
-    let mut entries = state.mods().sync(game, &scanned)?;
+    let (mods_dir, mut entries) = loop {
+        let profile_dir = state.dirs.profile_dir(game);
+        let mods_dir = state.dirs.mods_dir(game);
+        let scanned = library::scan_mods(plugin, &game_dir, &profile_dir, &mods_dir, &denied);
+        let mut mods = state.mods();
+        // The user may have changed instance during the scan: these folders
+        // are not those of the rows in use any more.
+        if state.dirs.mods_dir(game) == mods_dir {
+            let entries = mods.sync(game, &scanned)?;
+            break (mods_dir, entries);
+        }
+    };
     let updates = crate::state::lock(&state.updates)
         .get(game)
         .cloned()
         .unwrap_or_default();
+    let block_unknown = state.settings().block_unknown_mods;
     for entry in &mut entries {
         let dir = mods_dir.join(&entry.folder);
         entry.label = library::mod_label(plugin, &dir);
         let source = library::read_source(&dir);
+        entry.unknown = library::is_unknown(plugin, &dir, &source);
+        entry.blocked = entry.unknown && block_unknown;
         entry.reinstallable = library::source_archive(&dir).is_some();
         entry.origin =
             crate::updates::origin(plugin, &dir, source.remote, entry.version.as_deref());
@@ -201,17 +211,20 @@ fn plan_game(state: &AppState, game: &GameId, game_dir: &Path) -> CommandResult<
     let target_root = library::mods_root(plugin, &targets)?;
     let policy = library::conflict_policy(plugin, &settings);
 
+    let mods_dir = state.dirs.mods_dir(game);
     let skipped = skipped_loaders(plugin, &settings);
     let enabled: Vec<ModEntry> = state
         .mods()
         .list(game)?
         .into_iter()
         .filter(|entry| {
+            let dir = mods_dir.join(&entry.folder);
             entry.enabled
-                && !entry
-                    .label
-                    .as_ref()
-                    .is_some_and(|label| skipped.contains(&label.id.to_ascii_lowercase()))
+                && !(settings.block_unknown_mods
+                    && library::is_unknown(plugin, &dir, &library::read_source(&dir)))
+                && (skipped.is_empty()
+                    || !library::mod_type(&dir)
+                        .is_some_and(|kind| skipped.contains(&kind.to_ascii_lowercase())))
         })
         .collect();
     let mut mods: Vec<DeployMod> = deploy_mods(state, game, &targets, enabled)?
@@ -264,11 +277,12 @@ pub fn deploy_game_with(
     progress: &mut dyn FnMut(usize, usize),
 ) -> CommandResult<DeployReport> {
     let plugin = &state.plugin(game)?;
+    // Before reading the folder: the instance in use changes under this lock.
+    let _guard = crate::state::lock(&state.deploy_lock);
     let settings = state.settings().clone();
     let Some(game_dir) = library::install_path(plugin, &settings) else {
         return Ok(DeployReport::default());
     };
-    let _guard = crate::state::lock(&state.deploy_lock);
     let targets = targets(state, game, &game_dir)?;
     if let Err(err) = ensure_files(plugin, &targets) {
         state.log(&format!("files the game needs were not created: {err}"));
@@ -412,6 +426,12 @@ pub fn set_enabled(
     enabled: bool,
 ) -> CommandResult<DeployReport> {
     state.ensure_idle(game)?;
+    let allowed = if enabled {
+        allowed(state, game, ids)?
+    } else {
+        ids.to_vec()
+    };
+    let ids = allowed.as_slice();
     let names = mod_names(state, game, ids)?;
     let label = match (enabled, names.as_slice()) {
         (true, [one]) => format!("Before enabling {one}"),
@@ -444,6 +464,38 @@ pub fn set_enabled(
     let mut report = auto_deploy(state, game)?;
     report.disabled = disabled_names;
     Ok(report)
+}
+
+/// The mods that can be turned on. Fails when none can: they are unknown,
+/// and the user does not allow those.
+fn allowed(state: &AppState, game: &GameId, ids: &[i64]) -> CommandResult<Vec<i64>> {
+    if !state.settings().block_unknown_mods {
+        return Ok(ids.to_vec());
+    }
+    let plugin = &state.plugin(game)?;
+    let mods_dir = state.dirs.mods_dir(game);
+    let blocked: Vec<ModEntry> = state
+        .mods()
+        .list(game)?
+        .into_iter()
+        .filter(|entry| ids.contains(&entry.id))
+        .filter(|entry| {
+            let dir = mods_dir.join(&entry.folder);
+            library::is_unknown(plugin, &dir, &library::read_source(&dir))
+        })
+        .collect();
+    let allowed: Vec<i64> = ids
+        .iter()
+        .copied()
+        .filter(|id| !blocked.iter().any(|entry| entry.id == *id))
+        .collect();
+    match blocked.first() {
+        Some(first) if allowed.is_empty() => Err(CommandError::Message(format!(
+            "{} is not a mod for this game, so it stays off. You can allow unknown mods in Settings › General.",
+            first.name
+        ))),
+        _ => Ok(allowed),
+    }
 }
 
 fn mod_names(state: &AppState, game: &GameId, ids: &[i64]) -> CommandResult<Vec<String>> {
@@ -774,8 +826,10 @@ pub fn rename_profile(state: &AppState, game: &GameId, from: &str, to: &str) -> 
     let plugin = &state.plugin(game)?;
     let mut settings = state.settings();
     let active = library::active_profile(&settings, plugin) == from;
+    let instance = crate::instances::active_id(&settings, game);
     let entry = settings.game_mut(game);
-    for profile in entry.instance_profiles.values_mut() {
+    // Other instances may have a profile of their own with the same name.
+    if let Some(profile) = entry.instance_profiles.get_mut(&instance) {
         if profile == from {
             *profile = to.clone();
         }

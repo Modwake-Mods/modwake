@@ -8,16 +8,18 @@ import {
   Loader2,
   RefreshCw,
   RotateCcw,
+  Trash2,
 } from "lucide-react";
 import { useMemo } from "react";
 
 import type { CatalogUpdate, GameId, ModEntry, ToolInfo } from "@/bindings";
-import { useMods } from "@/features/mods/hooks";
+import { useMods, useRemoveMods } from "@/features/mods/hooks";
 import { errorMessage } from "@/features/mods/notify";
-import { useDownloads, downloadFinished } from "@/lib/events";
+import { useConfirmRemove } from "@/features/mods/useConfirmRemove";
+import { useDeployLock, useDownloads, downloadFinished } from "@/lib/events";
 import { ipc } from "@/lib/ipc";
 import { cn } from "@/lib/cn";
-import { Button, Menu, MenuItem, MenuLabel, Tooltip, useToast } from "@/ui";
+import { Button, Menu, MenuItem, MenuLabel, MenuSeparator, Tooltip, useToast } from "@/ui";
 import { t } from "@/lib/i18n";
 
 export const titleCase = (value: string) =>
@@ -31,6 +33,10 @@ export function shortDate(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
 }
+
+/** Only mods and modpacks are made for one loader: shaders and packs work with any. */
+export const usesLoaders = (projectType: string | null | undefined) =>
+  projectType === "mod" || projectType === "modpack";
 
 /** The filters that decide which file of a project is installed. */
 export interface FileFilters {
@@ -71,6 +77,7 @@ export function useCatalogState(game: GameId, provider: string | null, filters: 
     mutationFn: (job: {
       projectId: string;
       title: string;
+      projectType?: string;
       versionId?: string | null;
       replace?: number | null;
       /** A modpack goes into the instance in use. */
@@ -78,6 +85,7 @@ export function useCatalogState(game: GameId, provider: string | null, filters: 
     }) =>
       ipc.catalogDownload(game, provider, job.projectId, job.title, {
         ...filters,
+        loader: !job.projectType || usesLoaders(job.projectType) ? filters.loader : null,
         versionId: job.versionId,
         replace: job.replace,
         here: job.here,
@@ -106,12 +114,30 @@ export function useCatalogState(game: GameId, provider: string | null, filters: 
     onError: (error) => toast.push("error", errorMessage(error)),
   });
 
+  const locked = useDeployLock(game);
+  const removeMods = useRemoveMods(game);
+  const askRemove = useConfirmRemove();
+  const uninstall = async (mod: ModEntry) => {
+    if (await askRemove([mod])) removeMods.mutate([mod.id]);
+  };
+
   const busy = (title: string) =>
     downloads.some(
       (item) => item.gameId === game && item.name === title && !downloadFinished(item.state),
     );
 
-  return { installed, updateFor, download, busy, filters, toolOf, installTool };
+  return {
+    installed,
+    updateFor,
+    download,
+    busy,
+    filters,
+    toolOf,
+    installTool,
+    uninstall,
+    /** Mods cannot be removed right now. */
+    locked: locked || removeMods.isPending,
+  };
 }
 
 export type CatalogState = ReturnType<typeof useCatalogState>;
@@ -214,13 +240,13 @@ export function InstallButton({
           <MenuLabel>{t("Install the modpack into")}</MenuLabel>
           <MenuItem
             icon={<Boxes className="size-4" />}
-            onSelect={() => catalog.download.mutate({ projectId, title })}
+            onSelect={() => catalog.download.mutate({ projectId, title, projectType })}
           >
             {t("A new instance")}
           </MenuItem>
           <MenuItem
             icon={<FolderInput className="size-4" />}
-            onSelect={() => catalog.download.mutate({ projectId, title, here: true })}
+            onSelect={() => catalog.download.mutate({ projectId, title, projectType, here: true })}
           >
             {t("The current instance")}
           </MenuItem>
@@ -234,6 +260,7 @@ export function InstallButton({
           catalog.download.mutate({
             projectId,
             title,
+            projectType,
             here: projectType === "modpack" && instances && modpackTarget === "current",
           })
         }
@@ -269,6 +296,7 @@ export function InstallButton({
               catalog.download.mutate({
                 projectId,
                 title,
+                projectType,
                 versionId: update.versionId,
                 replace: mod.id,
               })
@@ -315,6 +343,7 @@ export function InstallButton({
               catalog.download.mutate({
                 projectId,
                 title,
+                projectType,
                 versionId: mod.origin?.versionId,
                 replace: mod.id,
               })
@@ -330,6 +359,7 @@ export function InstallButton({
               catalog.download.mutate({
                 projectId,
                 title,
+                projectType,
                 versionId: update.versionId,
                 replace: mod.id,
               })
@@ -340,9 +370,20 @@ export function InstallButton({
         )}
         <MenuItem
           icon={<Download className="size-4" />}
-          onSelect={() => catalog.download.mutate({ projectId, title, replace: mod.id })}
+          onSelect={() =>
+            catalog.download.mutate({ projectId, title, projectType, replace: mod.id })
+          }
         >
           {t("Install the newest version")}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem
+          danger
+          icon={<Trash2 className="size-4" />}
+          disabled={catalog.locked}
+          onSelect={() => void catalog.uninstall(mod)}
+        >
+          {t("Uninstall")}
         </MenuItem>
       </Menu>
     </div>
